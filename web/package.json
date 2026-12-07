@@ -1,0 +1,52 @@
+{
+  "name": "yeti-life-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "smoke": "tsx scripts/smoke.ts",
+    "fund": "tsx scripts/fund.ts",
+    "memory-setup": "tsx scripts/memory-setup.ts",
+    "memory-check": "tsx scripts/memory-check.ts",
+    "defi-check": "tsx scripts/defi-check.ts",
+    "race-check": "tsx scripts/race-check.ts",
+    "costs": "tsx scripts/costs.ts",
+    "live": "tsx server/live-node.ts",
+    "live-check": "tsx scripts/live-check.ts",
+    "bot": "tsx scripts/live-bot.ts",
+    "kombat-check": "tsx scripts/kombat-check.ts",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@mysten-incubation/memwal": "0.1.14",
+    "@mysten/dapp-kit-react": "^2.1.45",
+    "@mysten/seal": "1.5.4",
+    "@mysten/sui": "^2.39.1",
+    "@nanostores/react": "^1.0.0",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
+    "@tanstack/react-query": "^5.101.4",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.31.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "tailwind-merge": "^3.6.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.4",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react-swc": "^4.3.3",
+    "prettier": "3.9.6",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.2.4"
+  }
+}

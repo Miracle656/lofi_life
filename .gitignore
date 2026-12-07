@@ -1,0 +1,27 @@
+# Secrets: never commit keys or local environment files
+.env
+.env.*
+!.env.example
+
+# Memories waiting to be stored on Walrus: kept on disk by the dev server, never committed
+.data/
+
+# Dependencies and build output
+node_modules/
+dist/
+.vercel/
+*.tsbuildinfo
+
+# Move build output and ephemeral (local/devnet) publications
+build/
+Pub.*.toml
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Private research on the hackathon and other entrants. Keep it out of the public repo.
+research_notes/
+reports/
