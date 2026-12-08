@@ -28,6 +28,7 @@ import { live, ON_A_BOARD, tellAt } from "../live/live";
 import { BoardFx, boardFx } from "./boardFx";
 import { CELL, landFor, type Land, type Peak, type Sight, type Solid } from "./land";
 import { forgetYeti, placeYeti, remarkOf, strikeUp } from "./chatter";
+import { type Errand, nextErrand, pathLength, SNOW_SEAT, type Whereabouts } from "./errands";
 import type { Riding } from "./gait";
 import { NameTag, SpeechBubble, SpotLabel, TrickPop } from "./labels";
 import {
@@ -39,6 +40,7 @@ import {
   homeStandPoint,
   HOUSE_RADIUS,
   houseSpot,
+  isHouseSpot,
   LAKE,
   onSpoke,
   outFromCentre,
@@ -52,6 +54,7 @@ import {
   SPOKES,
   TOWN_CENTER,
   type PlaceId,
+  type Plot,
   type SpotId,
 } from "./layout";
 import { Houses, VACANT_SHOWN, type House } from "./Neighbourhood";
@@ -1315,7 +1318,7 @@ function PreviewYeti({ look }: { look: Look }) {
   );
 }
 
-/** Spots where residents like to stand: outside each doorway and around the square. */
+/** Spots in the middle of town where residents like to stand: outside each doorway and around the square. */
 const HANGOUTS = [
   ...DOORS.map((door) => ({ x: door.x, z: door.z })),
   { x: -5, z: 6 },
@@ -1325,12 +1328,20 @@ const HANGOUTS = [
 ];
 
 /**
- * Another player's yeti. Its looks come from the chain; where it wanders is local to this
- * browser, because the game does not share live positions between players yet.
+ * Another player's yeti. Its looks come from the chain. While its player is in the game it
+ * goes where its player takes it; the rest of the time it gets on with a life of its own,
+ * about the town and out in the hills (see errands.ts), which is local to this browser.
  */
+/** How fast a resident with a board rides it on a long trip, and how long a trip is worth getting it out for. */
+const RESIDENT_RIDE = 11;
+const WORTH_RIDING = 38;
+/** How close to a point on its way a resident comes before making for the next. */
+const PASSING = 1.6;
+const SAT_IN_SNOW = { kind: "perch" as const, height: SNOW_SEAT };
 function Resident({
   yeti,
   index,
+  plot,
   zone,
   land,
   named,
@@ -1340,8 +1351,10 @@ function Resident({
 }: {
   yeti: Yeti & { kit?: Worn };
   index: number;
+  /** The plot its own den stands on, if it has one in this town. */
+  plot?: Plot;
   zone: Zone;
-  /** The land it stands on, when its player takes it out into the hills. */
+  /** The land it stands on, in town and out in the hills. */
   land: Land;
   /** Whether to show its name. Names are left off the map, where they would bury the town. */
   named: boolean;
@@ -1357,8 +1370,18 @@ function Resident({
   const feet = useRef<THREE.Group>(null);
   const boarding = useRef(false);
   const stance = useRef(newStance());
-  const latest = useRef({ zone, listening });
-  latest.current = { zone, listening };
+  const latest = useRef({ zone, listening, plot, land });
+  latest.current = { zone, listening, plot, land };
+  /** What it needs to know about the town to choose where to go next. */
+  const whereabouts = (): Whereabouts => {
+    const now = latest.current;
+    return {
+      hangouts: HANGOUTS,
+      home: now.plot,
+      doors: now.zone.stops.filter((stop) => isHouseSpot(stop.id) && stop.id !== houseSpot(yeti.id)),
+      land: now.land,
+    };
+  };
   /** What it is saying to another yeti in passing. Kept in step with chatter.ts by the frame loop. */
   const [remark, setRemark] = useState<string | null>(null);
   const shown = useRef<string | null>(null);
@@ -1371,27 +1394,37 @@ function Resident({
   useEffect(() => () => forgetYeti(yeti.id), [yeti.id]);
   const walk = useRef(
     (() => {
-      const start = HANGOUTS[index % HANGOUTS.length];
-      const [x, z] = resolve(
-        start.x + (seeded(index + 11) - 0.5) * 4,
-        start.z + (seeded(index + 29) - 0.5) * 4,
-        zone,
-      );
+      // Everyone starts in the middle of something, somewhere of their own, and it is the
+      // same somewhere on every visit.
+      let turn = index * 13 + 5;
+      const first = nextErrand(SPAWN, whereabouts(), () => seeded(turn++));
+      const start = first.path[first.path.length - 1];
+      const [x, z] = resolve(start.x, start.z, zone);
       return {
         x,
         z,
         tx: x,
         tz: z,
-        wait: 1 + seeded(index + 47) * 6,
+        wait: 2 + seeded(index + 47) * 14,
         pace: 0,
         stuck: 0,
-        heading: seeded(index) * 6,
+        heading: first.face ? Math.atan2(first.face.x - x, first.face.z - z) : seeded(index) * 6,
         /** How long it has been standing here, and whether it has tried to chat to anyone. */
         stood: 0,
         chatted: false,
+        /** What it is doing, the points still to pass on the way, and whether it is going by board. */
+        errand: { ...first, path: [] } as Errand,
+        ahead: [] as { x: number; z: number }[],
+        byBoard: false,
+        hurried: false,
+        /** Whether it has arrived and settled to what it came to do, and whether it is getting up to go. */
+        settled: true,
+        leaving: false,
       };
     })(),
   );
+  const sitting = useRef(walk.current.errand.doing === "sit");
+  const onPhone = useRef(walk.current.errand.doing === "phone");
 
   useFrame(({ clock }, rawDelta) => {
     const delta = Math.min(rawDelta, 0.05);
@@ -1402,11 +1435,20 @@ function Resident({
     // out of sight while its player is indoors or away at a race.
     const peer = live.peers.get(yeti.id);
     const led = peer !== undefined && (peer.scene === 0 || peer.scene === ON_A_BOARD);
-    const riding = led && peer.scene === ON_A_BOARD;
     if (led) {
       state.tx = peer.x;
       state.tz = peer.z;
+      // Whatever it was about on its own is dropped.
+      state.ahead.length = 0;
+      state.byBoard = false;
+      state.settled = false;
     }
+    // On its own, it makes for each point on its way in turn.
+    if (!led && state.ahead.length > 0 && Math.hypot(state.tx - state.x, state.tz - state.z) < PASSING) {
+      [state.tx, state.tz] = resolve(state.ahead[0].x, state.ahead[0].z, here);
+      state.ahead.shift();
+    }
+    const riding = led ? peer.scene === ON_A_BOARD : state.byBoard;
     if ((peer !== undefined) !== playing.current) {
       playing.current = peer !== undefined;
       setPlayed(playing.current);
@@ -1447,36 +1489,62 @@ function Resident({
     } else if (left < 0.4) {
       state.wait -= delta;
       state.stood += delta;
+      state.byBoard = false;
+      if (!state.leaving) state.settled = true;
+      // It turns to what it came to look at.
+      const sight = state.errand.face;
+      if (sight) {
+        const turn = Math.atan2(sight.x - state.x, sight.z - state.z) - state.heading;
+        state.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, delta * 5);
+      }
       // A moment after it stops, it may have a word with whoever is standing nearest.
       if (!state.chatted && state.stood > 0.9) {
         state.chatted = true;
         if (Math.random() < 0.7) strikeUp(yeti.id, now);
       }
-      if (state.wait <= 0) {
-        // Somewhere new to stand. It is moved clear of the walls, so it can always be reached.
-        const next = HANGOUTS[Math.floor(Math.random() * HANGOUTS.length)];
-        [state.tx, state.tz] = resolve(
-          next.x + (Math.random() - 0.5) * 4,
-          next.z + (Math.random() - 0.5) * 4,
-          here,
-        );
-        state.wait = 3 + Math.random() * 7;
+      if (state.wait <= 0 && state.settled && state.errand.doing === "sit") {
+        // Up off the snow first, and then away.
+        state.settled = false;
+        state.leaving = true;
+        state.wait = 0.9;
+      } else if (state.wait <= 0) {
+        // Something new to do. Where it stops is moved clear of the walls, so it can always be reached.
+        const errand = nextErrand(state, whereabouts());
+        const way = errand.path.map((point) => ({ x: point.x, z: point.z }));
+        const last = way[way.length - 1];
+        [last.x, last.z] = resolve(last.x, last.z, here);
+        const length = pathLength(state, way);
+        state.errand = errand;
+        state.byBoard = Boolean(yeti.kit?.board) && length > WORTH_RIDING && errand.what !== "summit";
+        state.hurried = length > 30;
+        [state.tx, state.tz] = [way[0].x, way[0].z];
+        state.ahead = way.slice(1);
+        state.wait = errand.stay;
         state.stood = 0;
         state.chatted = false;
+        state.settled = false;
+        state.leaving = false;
       }
     } else {
-      const [dx, dz] = steer(state.x, state.z, state.tx, state.tz, here);
+      const [dx, dz] = steer(state.x, state.z, state.tx, state.tz, here, riding ? 22 : LOOK_AHEAD);
       // Led by its player it keeps up, running when it has fallen behind. On a board it goes
       // as fast as it takes to stay with where its player last said it was.
-      const speed = riding
-        ? Math.min(30, Math.max(5, left * 2.6))
-        : led
-          ? left > 4
+      const speed = !led
+        ? riding
+          ? RESIDENT_RIDE
+          : state.hurried
+            ? WALK_SPEED
+            : STROLL_SPEED
+        : riding
+          ? Math.min(30, Math.max(5, left * 2.6))
+          : left > 4
             ? RUN_SPEED
-            : WALK_SPEED
-          : STROLL_SPEED;
+            : WALK_SPEED;
       const step = Math.min(speed * delta, left);
-      const [x, z] = resolve(state.x + dx * step, state.z + dz * step, here);
+      // Its player may take it anywhere. On its own it keeps to ground it can climb.
+      const [x, z] = led
+        ? resolve(state.x + dx * step, state.z + dz * step, here)
+        : advance(state.x, state.z, state.x + dx * step, state.z + dz * step, here);
       moved = Math.hypot(x - state.x, z - state.z);
       state.x = x;
       state.z = z;
@@ -1489,10 +1557,16 @@ function Resident({
       if (state.stuck > 0.6) {
         state.tx = state.x;
         state.tz = state.z;
+        state.ahead.length = 0;
+        state.errand = { what: "road", path: [], stay: 0, doing: "stand" };
         state.stuck = 0;
         state.wait = 1 + Math.random() * 2;
       }
     }
+    // Sat down or on its phone only once it is there, and not while its player or a chat has it.
+    const idle = state.settled && !led && !stopped;
+    sitting.current = idle && state.errand.doing === "sit";
+    onPhone.current = idle && !chat && state.errand.doing === "phone";
     // Its legs go as fast as it is really moving, so it never treads on the spot.
     state.pace += ((delta > 0 ? moved / delta : 0) - state.pace) * Math.min(1, delta * 10);
     boarding.current = riding;
@@ -1501,8 +1575,7 @@ function Resident({
     if (board.current) board.current.visible = riding;
     if (feet.current) feet.current.position.y = riding ? DECK_HEIGHT : 0;
     if (group.current) {
-      // Only a yeti led by its player leaves the flat ground of the town.
-      group.current.position.set(state.x, led ? land.height(state.x, state.z) : 0, state.z);
+      group.current.position.set(state.x, land.height(state.x, state.z), state.z);
       group.current.rotation.order = "YXZ";
       group.current.rotation.set(0, state.heading, riding ? -stance.current.carve * 0.3 : 0);
     }
@@ -1530,6 +1603,8 @@ function Resident({
           detail="lite"
           speed={() => walk.current.pace}
           ride={() => (boarding.current ? stance.current : null)}
+          rest={() => (sitting.current ? SAT_IN_SNOW : null)}
+          phone={() => onPhone.current}
           wear={yeti.kit}
         />
       </group>
@@ -1826,8 +1901,11 @@ export const World = memo(function World({
   const lit = indoors ? 20 : flat + 12;
   const tier = home?.den ?? me?.den ?? 1;
   const town = useMemo(() => townZone(houses, land), [houses, land]);
-  /** The same town as the other yetis find it: they go where their players take them, trees or no trees. */
-  const street = useMemo(() => ({ ...town, land: undefined }), [town]);
+  /** The plot each yeti's own den stands on, for the ones seen about town to go home to. */
+  const plotOf = useMemo(
+    () => new Map(houses.flatMap((house) => (PLOTS[house.number] ? [[house.id, PLOTS[house.number]] as const] : []))),
+    [houses],
+  );
   /**
    * True once the yeti is well out of town. From out there the names of the town's places
    * would all sit on top of one another, so they are put away until it comes back.
@@ -1980,7 +2058,8 @@ export const World = memo(function World({
                 key={yeti.id}
                 yeti={yeti}
                 index={index}
-                zone={street}
+                plot={plotOf.get(yeti.id)}
+                zone={town}
                 land={land}
                 named={!mapView}
                 listening={talkingTo === yeti.id}

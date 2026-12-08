@@ -7,7 +7,7 @@
  * The sponsor pays for the game's own moves, so this is what one of each takes out of it.
  * Trades are paid for by the players' own wallets.
  */
-import { client, historyClient } from "../src/chain/client";
+import { historyClient } from "../src/chain/client";
 import {
   ARENA_PACKAGE_ID,
   GEAR_PACKAGE_ID,
@@ -53,7 +53,8 @@ for (const kind of KINDS) {
   }
   const costs: bigint[] = [];
   for (const event of events) {
-    const result = await client.getTransaction({ digest: event.transactionDigest, include: { effects: true } });
+    // Read from the history service too: a full node drops transactions older than its window.
+    const result = await historyClient.getTransaction({ digest: event.transactionDigest, include: { effects: true } });
     const gas = (result.Transaction ?? result.FailedTransaction)?.effects?.gasUsed;
     if (!gas) continue;
     costs.push(BigInt(gas.computationCost) + BigInt(gas.storageCost) - BigInt(gas.storageRebate));

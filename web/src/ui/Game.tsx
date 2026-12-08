@@ -72,7 +72,8 @@ import {
 import { VACANT_SHOWN, type House } from "../world/Neighbourhood";
 import { isSeatSpot } from "../world/layout";
 import { canStand, shownPieces } from "../world/room";
-import { seatsOf } from "../world/seats";
+import { SNOW_SEAT } from "../world/errands";
+import { seatsOf, type Seat } from "../world/seats";
 import { SIGHT_COUNT, landFor, type Sight } from "../world/land";
 import { sfx, wake } from "../world/sfx";
 import { DEFAULT_PITCH, HOME_PITCH, player, resetCamera, setRiding, standUp } from "../world/state";
@@ -122,8 +123,11 @@ type Props = {
   onSignOut: () => void;
 };
 
+/** The spot a yeti is on when it has sat down in the snow, wherever that is. */
+const SNOW_SPOT = "seat:snow" as const;
+
 /** How many other yetis to draw walking around town. */
-const MAX_RESIDENTS = 12;
+const MAX_RESIDENTS = 18;
 
 /** Dens and front doors are walked through; everything else opens a panel. */
 type PanelId = Exclude<SpotId, "door" | HouseSpotId>;
@@ -793,8 +797,28 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
   /** Get on the board, or off it. The button that was clicked must not keep the space bar, which is the jump. */
   const toggleBoard = useCallback(() => {
     wake();
+    if (player.rest) {
+      standUp();
+      setResting(null);
+    }
     setRiding(!player.riding);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }, []);
+
+  /** Sit down in the snow where the yeti stands, out of doors, or get up again. Walking off gets it up too. */
+  const toggleSit = useCallback(() => {
+    wake();
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (player.rest) {
+      standUp();
+      setResting(null);
+      return;
+    }
+    setRiding(false);
+    const here = { x: player.x, z: player.z };
+    const seat: Seat = { id: SNOW_SPOT, name: "the snow", blurb: "Sit down", kind: "perch", ...here, heading: player.heading, height: SNOW_SEAT, stand: here };
+    Object.assign(player, { rest: seat, target: null, goal: null });
+    setResting(SNOW_SPOT);
   }, []);
 
   // ---------- on its own ----------
@@ -1017,6 +1041,8 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
         use(near);
       } else if (event.code === "KeyB" && scene === "town" && things.board > 0 && !mapView) {
         toggleBoard();
+      } else if (event.code === "KeyC" && scene === "town" && !mapView) {
+        toggleSit();
       } else if (event.code === "KeyM" && scene === "town") {
         setMapView((open) => !open);
       } else if (event.code === "Escape") {
@@ -1025,7 +1051,7 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [near, anySheetOpen, use, scene, resetView, furnishing, plotting, building, stopBuilding, turnHeld, letGo, racing, leaveRace, fighting, leaveRing, goHome, host, things.board, mapView, toggleBoard]);
+  }, [near, anySheetOpen, use, scene, resetView, furnishing, plotting, building, stopBuilding, turnHeld, letGo, racing, leaveRace, fighting, leaveRing, goHome, host, things.board, mapView, toggleBoard, toggleSit]);
 
   async function work(job: number) {
     const result = await run(`work-${job}`, workTx(yeti.id, job));
@@ -1311,6 +1337,17 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
               {riding ? "Get off your board" : "Ride your board"}
             </button>
           )}
+          {scene === "town" && !mapView && !riding && (
+            <button
+              type="button"
+              className={`chip chip-btn${resting === SNOW_SPOT ? " chip-on" : ""}`}
+              aria-pressed={resting === SNOW_SPOT}
+              onClick={toggleSit}
+            >
+              <kbd>C</kbd>
+              {resting === SNOW_SPOT ? "Get up" : "Sit down"}
+            </button>
+          )}
           {myPlot && !atHome && (
             <button
               type="button"
@@ -1413,7 +1450,7 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
                   <kbd>B</kbd> rides your board ·{" "}
                 </>
               )}
-              <kbd>H</kbd> {things.board > 0 ? "takes" : "runs"} you home · click a yeti to talk{live.status === "on" && (
+              <kbd>C</kbd> sits you down · <kbd>H</kbd> {things.board > 0 ? "takes" : "runs"} you home · click a yeti to talk{live.status === "on" && (
                 <>
                   {" "}
                   · <kbd>T</kbd> to say something out loud
