@@ -9,12 +9,13 @@
  */
 import type { Land } from "./land";
 import { HOUSE_RADIUS, LAKE, type Plot, TOWN_CENTER, fromCentre, onPlot, roadRadius } from "./layout";
+import type { Seat } from "./seats";
 
 type Point = { x: number; z: number };
 
 export type Errand = {
   /** What it is off to do, in a word. Only read by the checks. */
-  what: "square" | "home" | "neighbour" | "road" | "lake" | "sight" | "hills" | "summit";
+  what: "square" | "home" | "neighbour" | "road" | "bench" | "lake" | "sight" | "hills" | "summit";
   /** The way there, a point at a time. The last point is where it stops. */
   path: Point[];
   /** How many seconds it stays once it is there. */
@@ -23,6 +24,8 @@ export type Errand = {
   doing: "stand" | "sit" | "phone";
   /** What it turns to look at while it is there, if anything. */
   face?: Point;
+  /** The place on a bench it is going to sit on, if it is one. Sat down without one, it sits in the snow. */
+  seat?: Seat;
 };
 
 /** What a yeti needs to know about the town to choose somewhere to go. */
@@ -33,6 +36,8 @@ export type Whereabouts = {
   home?: Plot;
   /** The doorsteps of the other dens. */
   doors: Point[];
+  /** The places on benches that nobody is sitting on. */
+  seats: Seat[];
   land: Land;
 };
 
@@ -59,7 +64,7 @@ function alongTrail(trail: Point[], from: number, to: number): Point[] {
  * so that where everyone starts can be the same on every visit.
  */
 export function nextErrand(from: Point, town: Whereabouts, random: () => number = Math.random): Errand {
-  const { land, home, doors, hangouts } = town;
+  const { land, home, doors, hangouts, seats } = town;
   const between = (least: number, most: number) => least + random() * (most - least);
   const spread = (reach: number) => (random() - 0.5) * 2 * reach;
   const trail = land.trail;
@@ -96,7 +101,7 @@ export function nextErrand(from: Point, town: Whereabouts, random: () => number 
       home ? 0.2 : 0,
       () => {
         // Out in front of its own den: on the step, or pottering in the yard.
-        const sits = random() < 0.4;
+        const sits = random() < 0.2;
         const at = onPlot(home!, spread(3), HOUSE_RADIUS + between(1.2, 3.2));
         return {
           what: "home",
@@ -134,7 +139,17 @@ export function nextErrand(from: Point, town: Whereabouts, random: () => number 
       },
     ],
     [
-      0.1,
+      seats.length > 0 ? 0.24 : 0,
+      () => {
+        // A sit on a bench: the nearer ones are likelier, but any will do.
+        const few = [0, 0, 0].map(() => seats[Math.floor(random() * seats.length)]);
+        const seat =
+          random() < 0.5 ? few[0] : few.reduce((best, next) => (far(next, from) < far(best, from) ? next : best));
+        return { what: "bench", path: [seat.stand], stay: between(14, 38), doing: "sit", seat };
+      },
+    ],
+    [
+      0.04,
       () => {
         // Sat on the shore, looking out over the ice.
         const round = random() * Math.PI * 2;
@@ -209,6 +224,9 @@ export function nextErrand(from: Point, town: Whereabouts, random: () => number 
   }
   return go(choices[0][1]());
 }
+
+/** What each yeti is about, for the development view of the town (/?streets) to list. */
+export const about = new Map<string, string>();
 
 /** How far it is along a path from a starting point. */
 export function pathLength(from: Point, path: Point[]): number {

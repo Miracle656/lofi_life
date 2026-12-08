@@ -18,6 +18,7 @@ import { TOWNS } from "../config";
 import { yetiName } from "../game/tables";
 import { colours } from "../game/palette";
 import { whereIs } from "../world/chatter";
+import { about } from "../world/errands";
 import { outFromCentre } from "../world/layout";
 import type { House } from "../world/Neighbourhood";
 import { player } from "../world/state";
@@ -52,7 +53,15 @@ export default function Streets() {
           residents.flatMap((yeti) => {
             const at = whereIs(yeti.id);
             return at
-              ? [{ name: yetiName(yeti.nameAdj, yeti.nameNoun), x: at.x, z: at.z, out: outFromCentre(at.x, at.z) }]
+              ? [
+                  {
+                    name: yetiName(yeti.nameAdj, yeti.nameNoun),
+                    x: at.x,
+                    z: at.z,
+                    out: outFromCentre(at.x, at.z),
+                    about: about.get(yeti.id),
+                  },
+                ]
               : [];
           }),
       },

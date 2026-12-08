@@ -72,6 +72,7 @@ import {
 import { VACANT_SHOWN, type House } from "../world/Neighbourhood";
 import { isSeatSpot } from "../world/layout";
 import { canStand, shownPieces } from "../world/room";
+import { outdoorSeats, seatTaken } from "../world/benches";
 import { SNOW_SEAT } from "../world/errands";
 import { seatsOf, type Seat } from "../world/seats";
 import { SIGHT_COUNT, landFor, type Sight } from "../world/land";
@@ -352,7 +353,12 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
           ? hostHome.placed
           : (draft ?? mine.placed);
   // Where a yeti can sit or lie down in the room on show, and what it is resting on now.
-  const seats = useMemo(() => (scene === "home" ? seatsOf(roomDen, furniture) : []), [scene, roomDen, furniture]);
+  /** How many ring roads the town has, which fixes where its benches stand. */
+  const townRings = ringsFor((neighbours.data ?? []).reduce((most, other) => Math.max(most, other.house + 1), 0) + VACANT_SHOWN);
+  const seats = useMemo(
+    () => (scene === "home" ? seatsOf(roomDen, furniture) : scene === "town" ? outdoorSeats(townRings) : []),
+    [scene, roomDen, furniture, townRings],
+  );
   const seatsNow = useRef(seats);
   seatsNow.current = seats;
   const [resting, setResting] = useState<string | null>(null);
@@ -432,6 +438,9 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
         if (player.rest?.id === id) {
           standUp();
           setResting(null);
+        } else if (seatTaken(id, yeti.id)) {
+          // Another yeti is sitting there, or on its way to.
+          return;
         } else {
           Object.assign(player, { rest: seat, target: null, goal: null });
           setResting(id);
@@ -1068,7 +1077,10 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
 
   const nearSeat = near && isSeatSpot(near) ? seats.find((seat) => seat.id === near) : undefined;
   const nearInfo = nearSeat
-    ? { name: nearSeat.name, blurb: resting === nearSeat.id ? "Get up" : nearSeat.blurb }
+    ? {
+        name: nearSeat.name,
+        blurb: resting === nearSeat.id ? "Get up" : seatTaken(nearSeat.id, yeti.id) ? "Taken" : nearSeat.blurb,
+      }
     : near
       ? describe(near, roomDen, houses)
       : null;

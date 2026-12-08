@@ -25,10 +25,11 @@ import { Building, Snowman } from "./buildings";
 import { HomeInterior, type Build } from "./Home";
 import { Gathered } from "./instanced";
 import { live, ON_A_BOARD, tellAt } from "../live/live";
+import { Benches, claimSeat, freeSeats, lampSpots, outdoorSeats, seatTaken, SNOWMEN, streetSolids } from "./benches";
 import { BoardFx, boardFx } from "./boardFx";
 import { CELL, landFor, type Land, type Peak, type Sight, type Solid } from "./land";
 import { forgetYeti, placeYeti, remarkOf, strikeUp } from "./chatter";
-import { type Errand, nextErrand, pathLength, SNOW_SEAT, type Whereabouts } from "./errands";
+import { about, type Errand, nextErrand, pathLength, SNOW_SEAT, type Whereabouts } from "./errands";
 import type { Riding } from "./gait";
 import { NameTag, SpeechBubble, SpotLabel, TrickPop } from "./labels";
 import {
@@ -42,7 +43,6 @@ import {
   houseSpot,
   isHouseSpot,
   LAKE,
-  onSpoke,
   outFromCentre,
   PLACES,
   PLOTS,
@@ -184,8 +184,14 @@ function townZone(houses: House[], land: Land): Zone {
         { x: plot.x, z: plot.z, radius: HOUSE_RADIUS },
         ...addonSolids(plot, house.addons, house.den),
       ]),
+      ...streetSolids(land.rings),
     ],
-    stops: [...DOORS, ...dens.map(({ house, plot }) => ({ id: houseSpot(house.id) as SpotId, ...plot.door }))],
+    stops: [
+      ...DOORS,
+      ...dens.map(({ house, plot }) => ({ id: houseSpot(house.id) as SpotId, ...plot.door })),
+      // a bench is used from in front of the place on it
+      ...outdoorSeats(land.rings).map((seat) => ({ id: seat.id as SpotId, ...seat.stand })),
+    ],
   };
 }
 
@@ -716,32 +722,7 @@ const GLOBE_GLOW = new THREE.MeshStandardMaterial({ color: "#fff1c9", emissive: 
 
 /** Street lamps: round the square, down each road out of town, and along the ring roads. */
 function Lamps({ rings }: { rings: number }) {
-  const spots = useMemo(() => {
-    const list: { x: number; z: number }[] = [];
-    for (let index = 0; index < 6; index++) list.push(fromCentre((index / 6) * Math.PI * 2 + 0.52, 9.6));
-    const outer = roadRadius(rings - 1);
-    for (const spoke of SPOKES) {
-      // Alternate sides of the road, a lamp every dozen metres.
-      for (let out = spoke.from + 8, side = 1; out < outer - 3; out += 12, side = -side) {
-        const along = fromCentre(spoke.bearing, out);
-        const across = ROAD_HALF_WIDTH + 1.1;
-        list.push({
-          x: along.x + Math.cos(spoke.bearing) * across * side,
-          z: along.z - Math.sin(spoke.bearing) * across * side,
-        });
-      }
-    }
-    for (let ring = 0; ring < rings; ring++) {
-      const inside = roadRadius(ring) - ROAD_HALF_WIDTH - 1.1;
-      const count = Math.round((Math.PI * 2 * inside) / 26);
-      for (let index = 0; index < count; index++) {
-        const spot = fromCentre(((index + 0.5) / count) * Math.PI * 2, inside);
-        const onLake = Math.hypot(spot.x - LAKE.x, spot.z - LAKE.z) < LAKE.radius + 1;
-        if (!onLake && !onSpoke(spot.x, spot.z, 2.5)) list.push(spot);
-      }
-    }
-    return list;
-  }, [rings]);
+  const spots = useMemo(() => lampSpots(rings), [rings]);
   const meshes = useRef<(THREE.InstancedMesh | null)[]>([]);
   useLayoutEffect(() => {
     const dummy = new THREE.Object3D();
@@ -763,8 +744,9 @@ function Lamps({ rings }: { rings: number }) {
           frustumCulled={false}
         />
       ))}
-      <Snowman p={[9, 0, 9]} />
-      <Snowman p={[-12, 0, 6]} />
+      {SNOWMEN.map((snowman) => (
+        <Snowman key={snowman.x} p={[snowman.x, 0, snowman.z]} />
+      ))}
       <pointLight position={[0, 4.5, 3]} color="#ffd9a0" intensity={110} distance={30} decay={2} />
     </>
   );
@@ -1337,7 +1319,7 @@ const RESIDENT_RIDE = 11;
 const WORTH_RIDING = 38;
 /** How close to a point on its way a resident comes before making for the next. */
 const PASSING = 1.6;
-const SAT_IN_SNOW = { kind: "perch" as const, height: SNOW_SEAT };
+
 function Resident({
   yeti,
   index,
@@ -1379,6 +1361,7 @@ function Resident({
       hangouts: HANGOUTS,
       home: now.plot,
       doors: now.zone.stops.filter((stop) => isHouseSpot(stop.id) && stop.id !== houseSpot(yeti.id)),
+      seats: outdoorSeats(now.land.rings).filter((seat) => !seatTaken(seat.id, yeti.id) && player.rest?.id !== seat.id),
       land: now.land,
     };
   };
@@ -1391,13 +1374,20 @@ function Resident({
   /** Whether it is near enough to the player for its name to be worth showing. */
   const [close, setClose] = useState(true);
   const isClose = useRef(true);
-  useEffect(() => () => forgetYeti(yeti.id), [yeti.id]);
+  useEffect(
+    () => () => {
+      forgetYeti(yeti.id);
+      freeSeats(yeti.id);
+    },
+    [yeti.id],
+  );
   const walk = useRef(
     (() => {
       // Everyone starts in the middle of something, somewhere of their own, and it is the
       // same somewhere on every visit.
       let turn = index * 13 + 5;
       const first = nextErrand(SPAWN, whereabouts(), () => seeded(turn++));
+      if (first.seat) claimSeat(first.seat.id, yeti.id);
       const start = first.path[first.path.length - 1];
       const [x, z] = resolve(start.x, start.z, zone);
       return {
@@ -1420,11 +1410,17 @@ function Resident({
         /** Whether it has arrived and settled to what it came to do, and whether it is getting up to go. */
         settled: true,
         leaving: false,
+        /** The nearest it has come to where it is going, and how long since it last came any nearer. */
+        nearest: Infinity,
+        since: 0,
+        /** How far on to its bench it has moved from where it stood in front of it, from 0 to 1. */
+        perched: 0,
       };
     })(),
   );
   const sitting = useRef(walk.current.errand.doing === "sit");
   const onPhone = useRef(walk.current.errand.doing === "phone");
+  const onSeat = useRef({ kind: "perch" as const, height: walk.current.errand.seat?.height ?? SNOW_SEAT });
 
   useFrame(({ clock }, rawDelta) => {
     const delta = Math.min(rawDelta, 0.05);
@@ -1439,6 +1435,10 @@ function Resident({
       state.tx = peer.x;
       state.tz = peer.z;
       // Whatever it was about on its own is dropped.
+      if (state.errand.seat) {
+        freeSeats(yeti.id);
+        state.errand = { what: "road", path: [], stay: 0, doing: "stand" };
+      }
       state.ahead.length = 0;
       state.byBoard = false;
       state.settled = false;
@@ -1509,7 +1509,9 @@ function Resident({
         state.wait = 0.9;
       } else if (state.wait <= 0) {
         // Something new to do. Where it stops is moved clear of the walls, so it can always be reached.
+        freeSeats(yeti.id);
         const errand = nextErrand(state, whereabouts());
+        if (errand.seat) claimSeat(errand.seat.id, yeti.id);
         const way = errand.path.map((point) => ({ x: point.x, z: point.z }));
         const last = way[way.length - 1];
         [last.x, last.z] = resolve(last.x, last.z, here);
@@ -1554,10 +1556,19 @@ function Resident({
       carve = THREE.MathUtils.clamp(round * 1.6, -1, 1);
       // Blocked all the same: stop here, and think of somewhere else to go.
       state.stuck = moved < step * 0.3 ? state.stuck + delta : 0;
+      // Or sliding to and fro between two things without getting any nearer.
+      if (left < state.nearest - 0.5 || left > state.nearest + 3) {
+        state.nearest = left;
+        state.since = 0;
+      } else state.since += delta;
+      if (!led && state.since > 2.5) state.stuck = 1;
       if (state.stuck > 0.6) {
+        state.since = 0;
+        state.nearest = Infinity;
         state.tx = state.x;
         state.tz = state.z;
         state.ahead.length = 0;
+        freeSeats(yeti.id);
         state.errand = { what: "road", path: [], stay: 0, doing: "stand" };
         state.stuck = 0;
         state.wait = 1 + Math.random() * 2;
@@ -1565,8 +1576,27 @@ function Resident({
     }
     // Sat down or on its phone only once it is there, and not while its player or a chat has it.
     const idle = state.settled && !led && !stopped;
+    // The player may have taken the place on the bench while it was on its way there.
+    if (state.errand.seat && player.rest?.id === state.errand.seat.id) {
+      freeSeats(yeti.id);
+      state.errand = { ...state.errand, seat: undefined, doing: "stand", stay: 0 };
+      state.wait = Math.min(state.wait, 1.5);
+    }
+    const bench = state.errand.seat;
     sitting.current = idle && state.errand.doing === "sit";
+    onSeat.current.height = bench ? bench.height : SNOW_SEAT;
+    // On to the bench from in front of it as it sits, and off again as it gets up.
+    state.perched += ((sitting.current && bench ? 1 : 0) - state.perched) * Math.min(1, delta * 5);
+    if (bench && state.settled) {
+      const turn = bench.heading - state.heading;
+      state.heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, delta * 6);
+    }
     onPhone.current = idle && !chat && state.errand.doing === "phone";
+    if (import.meta.env.DEV)
+      about.set(
+        yeti.id,
+        `${led ? "led" : state.errand.what} ${state.errand.doing}${state.errand.seat ? " seat" : ""} left=${left.toFixed(1)} wait=${state.wait.toFixed(0)} ahead=${state.ahead.length}${state.settled ? " settled" : ""}${state.leaving ? " leaving" : ""}${stopped ? " listening" : ""}${chat ? " chat" : ""}`,
+      );
     // Its legs go as fast as it is really moving, so it never treads on the spot.
     state.pace += ((delta > 0 ? moved / delta : 0) - state.pace) * Math.min(1, delta * 10);
     boarding.current = riding;
@@ -1575,7 +1605,10 @@ function Resident({
     if (board.current) board.current.visible = riding;
     if (feet.current) feet.current.position.y = riding ? DECK_HEIGHT : 0;
     if (group.current) {
-      group.current.position.set(state.x, land.height(state.x, state.z), state.z);
+      const onto = bench ? state.perched : 0;
+      const px = bench ? state.x + (bench.x - state.x) * onto : state.x;
+      const pz = bench ? state.z + (bench.z - state.z) * onto : state.z;
+      group.current.position.set(px, land.height(px, pz), pz);
       group.current.rotation.order = "YXZ";
       group.current.rotation.set(0, state.heading, riding ? -stance.current.carve * 0.3 : 0);
     }
@@ -1603,7 +1636,7 @@ function Resident({
           detail="lite"
           speed={() => walk.current.pace}
           ride={() => (boarding.current ? stance.current : null)}
-          rest={() => (sitting.current ? SAT_IN_SNOW : null)}
+          rest={() => (sitting.current ? onSeat.current : null)}
           phone={() => onPhone.current}
           wear={yeti.kit}
         />
@@ -2039,6 +2072,7 @@ export const World = memo(function World({
               }
             />
             <Lamps rings={rings} />
+            <Benches rings={rings} onPick={walking && !mapView ? pick : undefined} />
             <Snowfall follow={playing} />
             {playing && <BoardFx />}
             <Places
