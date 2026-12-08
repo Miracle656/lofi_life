@@ -1,5 +1,5 @@
-/** Serverless entry point for the gas sponsor. The logic lives in server/sponsor.ts. */
-import { handleSponsor } from "../server/sponsor";
+/** Serverless entry point for the gas sponsor. The logic lives in server/sponsor.ts. `pnpm bundle-api` builds this into api/sponsor.js. */
+import { handleSponsor } from "../sponsor";
 
 function clientId(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for");

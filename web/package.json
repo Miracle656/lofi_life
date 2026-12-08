@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsx scripts/bundle-api.ts && tsc && vite build",
+    "bundle-api": "tsx scripts/bundle-api.ts",
     "preview": "vite preview",
     "smoke": "tsx scripts/smoke.ts",
     "fund": "tsx scripts/fund.ts",
@@ -43,6 +44,7 @@
     "@types/react-dom": "^19.2.4",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react-swc": "^4.3.3",
+    "esbuild": "0.28.2",
     "prettier": "3.9.6",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.23.15",
