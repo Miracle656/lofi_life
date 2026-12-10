@@ -62,7 +62,7 @@ import { fixtures, pieceSolids } from "./room";
 import { COUNTERS, SHOP_DOOR, SHOP_RADIUS, shopSolids } from "./shopLayout";
 import { ShopInterior, TownKeepers } from "./Shop";
 import { Sea } from "./Sea";
-import { seaTime, swell, trackSurf } from "./swell";
+import { seaTime, surf, swell, trackSurf } from "./swell";
 import { HaulRun, type Haul } from "./haul";
 import { seatsOf } from "./seats";
 import { Arena, type BoutSetup } from "./Arena";
@@ -837,6 +837,8 @@ const GRAVITY = 20;
 const JUMP = 7.4;
 /** How far above the snow a yeti's feet are when it stands on a board. */
 const DECK_HEIGHT = 0.085;
+/** How far below the water a swimming yeti's feet are. */
+const SWIM_SINK = 1.2;
 /** A board this close to the snow still answers to steering and pushing, as if it were on it. */
 const SKIM = 0.12;
 /** How hard a hill pulls a board down it: metres a second, every second, on a slope of one in one. */
@@ -889,7 +891,12 @@ function PlayerYeti({
   const leapt = useRef(false);
   const highest = useRef(0);
   /** How the board lies on the snow: nose up or down, and rolled to one side. Eased, so it does not jerk from one fold of the snow to the next. */
-  const lie = useRef({ tip: 0, roll: 0 });
+  const lie = useRef({ tip: 0, roll: 0, raise: 0 });
+  /** Whether it was in the water a moment ago, which way a board on the water is going, and when it last fell off. */
+  const wet = useRef(false);
+  const course = useRef(0);
+  const sinceWipe = useRef(9);
+  const rode = useRef(false);
   /** Where it was a frame ago, to tell a step from being put down somewhere new. */
   const was = useRef({ x: player.x, z: player.z });
   /** The turns it has just landed, shown over its head for a moment. */
@@ -1019,17 +1026,48 @@ function PlayerYeti({
     // Out in the bay the water is the ground, and it moves: a wave is a slope that travels.
     const tide = seaTime();
     const deep = land ? land.depth(player.x, player.z) : 0;
-    const afloat = deep > 0.5;
+    /** How high the water stands here, where there is any. */
+    const level = land && deep > 0 ? swell(land, player.x, player.z, tide) : -Infinity;
+    // A board lies on the water. A yeti without one floats in it up to its chest, and swims.
+    const sink = player.riding ? 0 : SWIM_SINK;
+    const afloat = land !== undefined && land !== null && level - sink > land.height(player.x, player.z);
+    const swimming = afloat && !player.riding;
     const surface = (x: number, z: number) => (land ? Math.max(land.height(x, z), swell(land, x, z, tide)) : 0);
-    if (afloat && land) {
+    // A yeti with a board gets on it as it walks into the water. Fallen off, it swims until it gets back on.
+    const inWater = deep > 0.5;
+    if (inWater && !wet.current && !player.riding && player.board > 0 && !frozen) setRiding(true);
+    wet.current = inWater;
+    // On water a board does not turn on the spot: it goes on the way it was going, and comes round after.
+    course.current = afloat && player.riding
+      ? course.current + turnTo(course.current, player.heading) * (1 - Math.exp(-delta * 3))
+      : player.heading;
+    if (swimming) {
+      player.grade = 0;
+      player.bank = 0;
+    } else if (afloat && land) {
       player.grade = (surface(player.x + facingX * 0.9, player.z + facingZ * 0.9) - surface(player.x - facingX * 0.9, player.z - facingZ * 0.9)) / 1.8;
       player.bank = (surface(player.x + facingZ * 0.9, player.z - facingX * 0.9) - surface(player.x - facingZ * 0.9, player.z + facingX * 0.9)) / 1.8;
-      // A yeti with a board gets on it as the water takes its weight.
-      if (!player.riding && player.board > 0 && !frozen) setRiding(true);
+      // Caught side-on by a big wave with no speed, it is tipped off.
+      sinceWipe.current += delta;
+      if (
+        sinceWipe.current > 2 &&
+        player.air < SKIM &&
+        player.speed < 3.5 &&
+        Math.abs(player.bank) > 0.3 &&
+        level - land.sea.level > 1.1
+      ) {
+        sinceWipe.current = 0;
+        setRiding(false);
+        player.speed = 0;
+        boardFx.burst += 22;
+        sfx.bump();
+        surf.wiped = performance.now();
+      }
     } else {
       player.grade = land ? land.grade(player.x, player.z, facingX, facingZ) : 0;
       player.bank = land ? land.grade(player.x, player.z, facingZ, -facingX) : 0;
     }
+    surf.swimming = swimming;
     trackSurf(afloat && player.riding, player.grade < -0.02 && player.speed > 6.5, player.speed, delta);
 
     let braking = false;
@@ -1091,8 +1129,8 @@ function PlayerYeti({
 
       const step = player.speed * delta;
       if (step > 0) {
-        const nx = player.x + Math.sin(player.heading) * step;
-        const nz = player.z + Math.cos(player.heading) * step;
+        const nx = player.x + Math.sin(course.current) * step;
+        const nz = player.z + Math.cos(course.current) * step;
         const [x, z] = advance(player.x, player.z, nx, nz, here);
         const made = Math.hypot(x - player.x, z - player.z);
         if (Math.hypot(x - nx, z - nz) > 0.001) {
@@ -1136,7 +1174,7 @@ function PlayerYeti({
       const climb = player.moving && land ? land.grade(player.x, player.z, dx / length, dz / length) : 0;
       const pace = THREE.MathUtils.clamp(1 - climb * 0.9, 0.5, 1.15);
       // Ease up to speed and between a walk and a run; stop on the spot.
-      const wanted = player.moving ? (running ? RUN_SPEED : WALK_SPEED) * pace : 0;
+      const wanted = !player.moving ? 0 : swimming ? (running ? 3.3 : 2.1) : (running ? RUN_SPEED : WALK_SPEED) * pace;
       player.speed = player.moving ? player.speed + (wanted - player.speed) * (1 - Math.exp(-delta * 7)) : 0;
       if (player.moving) {
         const step = Math.max(player.speed, 0.6) * delta;
@@ -1147,11 +1185,6 @@ function PlayerYeti({
           player.z + (dz / length) * step,
           here,
         );
-        // Without a board it wades in to its knees and no further.
-        if (land && player.board === 0 && land.depth(x, z) > 0.9 && land.depth(x, z) > land.depth(player.x, player.z)) {
-          x = player.x;
-          z = player.z;
-        }
         const blocked = Math.hypot(x - player.x, z - player.z) < step * 0.3;
         // A click can land somewhere unreachable, such as inside a building. Give up after a moment.
         if (player.target) {
@@ -1173,13 +1206,26 @@ function PlayerYeti({
       }
     }
 
+    // A wave carries along whatever floats in it, toward the beach: a swimmer more than a board.
+    if (afloat && land && !frozen) {
+      const carry = Math.min(1, Math.max(0, (level - land.sea.level) / 2.2)) * (swimming ? 4.2 : 1.6) * delta;
+      if (carry > 0.0005) {
+        [player.x, player.z] = advance(player.x, player.z, player.x - land.sea.ax * carry, player.z - land.sea.az * carry, here);
+      }
+    }
+
     // ----- up and down -----
-    const ground = land ? (afloat ? surface(player.x, player.z) : land.height(player.x, player.z)) : 0;
+    const under = land ? land.height(player.x, player.z) : 0;
+    const water = land && land.depth(player.x, player.z) > 0 ? swell(land, player.x, player.z, tide) - (player.riding ? 0 : SWIM_SINK) : -Infinity;
+    const ground = Math.max(under, water);
+    // Getting on or off a board in the water is not the water rising.
+    const changed = rode.current !== player.riding;
+    rode.current = player.riding;
     const strode = Math.hypot(player.x - was.current.x, player.z - was.current.z);
     was.current.x = player.x;
     was.current.z = player.z;
     // Put down somewhere new, it is simply there: the snow did not rise or fall under it.
-    const stepped = strode < 4 && Math.abs(ground - player.y) < 2.5;
+    const stepped = !changed && strode < 4 && Math.abs(ground - player.y) < 2.5;
     const rose = stepped ? ground - player.y : 0;
     /** How fast the snow is carrying it up or down. */
     const carried = rose / Math.max(delta, 0.001);
@@ -1252,13 +1298,16 @@ function PlayerYeti({
     // A board lies along the snow under it; off the snow its nose comes up. On its feet a
     // yeti stands straight, whatever the slope.
     const flying = player.air >= SKIM;
-    const tip = !player.riding ? 0 : flying ? -Math.min(0.32, player.air * 0.2) : -Math.atan(player.grade);
+    // Swimming, it lies forward in the water and strikes out; still, it treads water upright.
+    const prone = swimming && player.moving;
+    lie.current.raise += ((prone ? 0.8 : 0) - lie.current.raise) * (1 - Math.exp(-delta * 6));
+    const tip = swimming ? (prone ? 1.2 : 0.12) : !player.riding ? 0 : flying ? -Math.min(0.32, player.air * 0.2) : -Math.atan(player.grade);
     const roll = !player.riding ? 0 : (flying ? 0 : Math.atan(player.bank)) - player.carve * 0.3;
     const settle = 1 - Math.exp(-delta * 12);
     lie.current.tip += (tip - lie.current.tip) * settle;
     lie.current.roll += (roll - lie.current.roll) * settle;
     if (group.current) {
-      group.current.position.set(player.x, player.y + player.air, player.z);
+      group.current.position.set(player.x, player.y + player.air + lie.current.raise, player.z);
       // Round to where it is heading, then tipped and rolled as the board lies.
       group.current.rotation.order = "YXZ";
       group.current.rotation.set(lie.current.tip, player.heading + player.spin, lie.current.roll);

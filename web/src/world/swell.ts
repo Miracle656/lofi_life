@@ -51,6 +51,10 @@ export function swell(land: Land, x: number, z: number, time: number): number {
 export const surf = {
   /** True while a yeti is on the water on its board. */
   afloat: false,
+  /** True while a yeti is swimming. */
+  swimming: false,
+  /** When it was last tipped off its board, by the clock `performance.now()` reads. */
+  wiped: 0,
   /** How many seconds the ride under way has lasted, and how far it has gone. Nought when there is none. */
   seconds: 0,
   metres: 0,

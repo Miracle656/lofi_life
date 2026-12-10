@@ -224,14 +224,33 @@ function foundBy(key: string): string[] {
 
 /** Out on the water: how long the wave under the board has been ridden, and the best there has been. */
 function SurfBanner({ onBoat }: { onBoat: () => void }) {
-  const [now, setNow] = useState({ afloat: false, seconds: 0, last: 0, best: 0 });
+  const [now, setNow] = useState({ afloat: false, swimming: false, wiped: false, seconds: 0, last: 0, best: 0 });
   useEffect(() => {
     const timer = window.setInterval(
-      () => setNow({ afloat: surf.afloat, seconds: surf.seconds, last: surf.last, best: surf.best }),
+      () =>
+        setNow({
+          afloat: surf.afloat,
+          swimming: surf.swimming,
+          wiped: performance.now() - surf.wiped < 6000,
+          seconds: surf.seconds,
+          last: surf.last,
+          best: surf.best,
+        }),
       200,
     );
     return () => window.clearInterval(timer);
   }, []);
+  if (now.swimming) {
+    return (
+      <div className="hud hud-banner hud-haul banner banner-own" role="status">
+        <strong>{now.wiped ? "Wiped out!" : "Swimming."}</strong>{" "}
+        {player.board > 0 ? "Press B to get on your board." : "With a board you could surf here. The Ice Market sells them."}
+        <button type="button" className="banner-btn banner-btn-quiet" onClick={onBoat}>
+          Boat back to the Wharf
+        </button>
+      </div>
+    );
+  }
   if (!now.afloat) return null;
   return (
     <div className="hud hud-banner hud-haul banner banner-own" role="status">
