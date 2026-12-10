@@ -7,6 +7,7 @@
  *   town=1       which town, by its place in the list (0 if not given)
  *   map=1        look down on the whole town from above
  *   at=40,-60    put the yeti that stands in for the player here
+ *   shop         show the inside of the Ice Market, not the town
  *
  * `window.__streets` gives the stand-in (`player`), and `where()`, which lists where each
  * resident is and how far from the middle of town.
@@ -38,6 +39,9 @@ const ME = {
   hot: false,
   wear: { neck: 0, body: 0, board: 0 },
 };
+
+/** With `shop` in the address, the inside of the Ice Market is shown, with one of its keepers speaking. */
+const SHOP = { saying: { counter: "counter:ice", text: "The Thaw waits for nobody. How many blocks?" } };
 
 export default function Streets() {
   const [residents, setResidents] = useState<Resident[]>([]);
@@ -83,7 +87,11 @@ export default function Streets() {
   const shown = useMemo(() => residents.slice(0, Number(params.get("most")) || 18), [residents]);
   return (
     <div style={{ position: "fixed", inset: 0 }}>
-      <World mode="play" scene="town" me={ME} houses={houses} residents={shown} mapView={mapView} />
+      {params.has("shop") ? (
+        <World mode="play" scene="home" shop={SHOP} me={ME} houses={houses} residents={[]} />
+      ) : (
+        <World mode="play" scene="town" me={ME} houses={houses} residents={shown} mapView={mapView} />
+      )}
     </div>
   );
 }

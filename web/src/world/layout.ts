@@ -203,7 +203,10 @@ export type SeatSpotId = `seat:${string}`;
 /** A den out in the neighbourhood, named by the yeti it belongs to. */
 export type HouseSpotId = `house:${string}`;
 /** Anything the yeti can walk up to and use: a place in town, a den, or something inside a den. */
-export type SpotId = PlaceId | HomeSpotId | HouseSpotId | SeatSpotId;
+/** A counter inside a shop, where a yeti who works there serves. */
+export type CounterSpotId = `counter:${string}`;
+export type SpotId = PlaceId | HomeSpotId | HouseSpotId | SeatSpotId | CounterSpotId;
+export const isCounterSpot = (id: string): id is CounterSpotId => id.startsWith("counter:");
 
 export const houseSpot = (yetiId: string): HouseSpotId => `house:${yetiId}`;
 export const isHouseSpot = (id: string): id is HouseSpotId => id.startsWith("house:");

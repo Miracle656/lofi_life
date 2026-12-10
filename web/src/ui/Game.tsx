@@ -54,6 +54,7 @@ import {
 import { dropInvite, enterRoom, goLive, live, say, tellAt, tellDone, tellGo, useLive } from "../live/live";
 import type { Build } from "../world/Home";
 import {
+  isCounterSpot,
   PLACES,
   PLOTS,
   SPAWN,
@@ -69,6 +70,7 @@ import {
   type PlaceId,
   type SpotId,
 } from "../world/layout";
+import { SHOP_SPAWN, counterById } from "../world/shopLayout";
 import { VACANT_SHOWN, type House } from "../world/Neighbourhood";
 import { isSeatSpot } from "../world/layout";
 import { canStand, shownPieces } from "../world/room";
@@ -91,6 +93,7 @@ import {
   GuestPanel,
   HomePanel,
   NeighboursSection,
+  CounterPanel,
   PlacePanel,
   SendSui,
   Towns,
@@ -185,7 +188,9 @@ const isTyping = (event: KeyboardEvent) =>
   /^(INPUT|TEXTAREA|SELECT)$/.test((event.target as HTMLElement | null)?.tagName ?? "");
 
 /** The name and one-line description of anything the yeti can walk up to. */
-function describe(id: SpotId, den: number, houses: House[]): { name: string; blurb: string } | null {
+function describe(id: SpotId, den: number, houses: House[], shop = false): { name: string; blurb: string } | null {
+  if (isCounterSpot(id)) return counterById(id) ?? null;
+  if (shop && id === "door") return { name: "Way out", blurb: "Go back outside" };
   // Seats come and go with the furniture, so whoever asks describes those.
   if (isSeatSpot(id)) return null;
   if (isHouseSpot(id)) {
@@ -239,6 +244,10 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
   const [giftTo, setGiftTo] = useState<Yeti | null>(null);
   /** Whose den the yeti is in when it is indoors and not at home. */
   const [host, setHost] = useState<Yeti | null>(null);
+  /** True while indoors is the Ice Market and not a den. */
+  const [inShop, setInShop] = useState(false);
+  /** What the yeti behind a counter said when the player last walked up to it. */
+  const [keeperSaid, setKeeperSaid] = useState<{ counter: string; text: string } | null>(null);
   /** What to send the yeti that was clicked on: SNOW from the game, or real SUI from the wallet. */
   const [sending, setSending] = useState<"snow" | "sui">("snow");
   /** The furniture as it is being arranged, before it is saved. Null when not arranging. */
@@ -345,7 +354,7 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
   const roomIce = hostView?.ice ?? view.ice;
   const room = useMemo(() => ({ den: roomDen, ice: roomIce }), [roomDen, roomIce]);
   const furniture =
-    scene !== "home"
+    scene !== "home" || inShop
       ? NO_FURNITURE
       : SAMPLE_TIER !== null
         ? SAMPLE_ROOM
@@ -356,8 +365,9 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
   /** How many ring roads the town has, which fixes where its benches stand. */
   const townRings = ringsFor((neighbours.data ?? []).reduce((most, other) => Math.max(most, other.house + 1), 0) + VACANT_SHOWN);
   const seats = useMemo(
-    () => (scene === "home" ? seatsOf(roomDen, furniture) : scene === "town" ? outdoorSeats(townRings) : []),
-    [scene, roomDen, furniture, townRings],
+    () =>
+      scene === "home" ? (inShop ? [] : seatsOf(roomDen, furniture)) : scene === "town" ? outdoorSeats(townRings) : [],
+    [scene, inShop, roomDen, furniture, townRings],
   );
   const seatsNow = useRef(seats);
   seatsNow.current = seats;
@@ -409,6 +419,7 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
       setTalkTo(null);
       setPanel(null);
       setHost(other);
+      setInShop(false);
       stepInside(other ? project(other, Date.now()).den : denTier.current);
       // Calling at a den, or going home, is a move like any other, sent without holding the door.
       if (other) seenAt(`den:${other.id}`, visitTx(yeti.id, other.id), true);
@@ -416,6 +427,27 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
     },
     [stepInside, scene, seenAt, yeti.id],
   );
+
+  /** Go into the Ice Market, where the yetis who work there serve at their counters. */
+  const goInShop = useCallback(() => {
+    cameIn.current = { x: player.x, z: player.z, heading: player.heading };
+    setGiftTo(null);
+    setTalkTo(null);
+    setPanel(null);
+    setShift(null);
+    setPhone(null);
+    setHost(null);
+    setKeeperSaid(null);
+    setInShop(true);
+    player.rest = null;
+    setResting(null);
+    Object.assign(player, { x: SHOP_SPAWN.x, z: SHOP_SPAWN.z, heading: Math.PI, ...STILL });
+    resetCamera(HOME_PITCH);
+    setMapView(false);
+    setScene("home");
+    const place = PLACES.findIndex((candidate) => candidate.id === "market") + 1;
+    if (place > 0) seenAt(`place:${place}`, arriveTx(yeti.id, place));
+  }, [seenAt, yeti.id]);
 
   /** Back out where it came in, turned to face away from the door. */
   const leaveDen = useCallback(() => {
@@ -425,6 +457,7 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
     Object.assign(player, { x, z, heading: heading + Math.PI, ...STILL });
     resetCamera();
     setHost(null);
+    setInShop(false);
     setScene("town");
   }, []);
 
@@ -454,6 +487,15 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
         else if (other) goInside(other);
       } else if (id === "door") {
         leaveDen();
+      } else if (id === "market") {
+        goInShop();
+      } else if (isCounterSpot(id)) {
+        const counter = counterById(id);
+        if (!counter) return;
+        const lines = counter.keeper.lines;
+        setKeeperSaid({ counter: id, text: lines[Math.floor(Math.random() * lines.length)] });
+        setPhone(null);
+        setPanel(id);
       } else {
         setShift(null);
         setPhone(null);
@@ -463,7 +505,7 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
         if (place > 0) seenAt(`place:${place}`, arriveTx(yeti.id, place));
       }
     },
-    [goInside, leaveDen, yeti.id, seenAt],
+    [goInside, goInShop, leaveDen, yeti.id, seenAt],
   );
 
   const resetView = useCallback(() => resetCamera(scene === "home" ? HOME_PITCH : DEFAULT_PITCH), [scene]);
@@ -909,7 +951,7 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
     setResting(null);
     setPanel(null);
     setPlan(null);
-    if (scene !== "home" || host) goInside(null);
+    if (scene !== "home" || host || inShop) goInside(null);
     // A den that has melted cannot show what stood beyond its smaller walls. Those pieces go
     // back into storage, to be put out again wherever there is room.
     setDraft(shownPieces(view.den, mine.placed).map((entry) => entry.piece));
@@ -966,7 +1008,7 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
   const heldTurn = held?.turn;
   const build = useMemo<Build | undefined>(
     () =>
-      furnishing && scene === "home" && !host
+      furnishing && scene === "home" && !host && !inShop
         ? {
             held: heldKind === undefined || heldTurn === undefined ? null : { kind: heldKind, turn: heldTurn },
             allowed,
@@ -1055,7 +1097,7 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
         setPhone((open) => (open ? null : "home"));
       } else if (event.code === "KeyR") {
         resetView();
-      } else if (event.code === "KeyH" && !building && !(scene === "home" && !host)) {
+      } else if (event.code === "KeyH" && !building && !(scene === "home" && !host && !inShop)) {
         goHome();
       } else if (plotting) {
         return;
@@ -1100,10 +1142,14 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
         blurb: resting === nearSeat.id ? "Get up" : seatTaken(nearSeat.id, yeti.id) ? "Taken" : nearSeat.blurb,
       }
     : near
-      ? describe(near, roomDen, houses)
+      ? describe(near, roomDen, houses, inShop)
       : null;
-  const panelInfo = panel ? describe(panel, roomDen, houses) : null;
-  const atHome = scene === "home" && !host;
+  const panelInfo = panel ? describe(panel, roomDen, houses, inShop) : null;
+  const atHome = scene === "home" && !host && !inShop;
+  const shopNow = useMemo(
+    () => (inShop ? { saying: panel && keeperSaid?.counter === panel ? keeperSaid : null } : undefined),
+    [inShop, panel, keeperSaid],
+  );
   const atMyDoor = scene === "town" && near === houseSpot(yeti.id);
   const waiting = gifts.data?.length ?? 0;
 
@@ -1149,6 +1195,7 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
         me={me}
         home={host || SAMPLE_TIER !== null ? room : undefined}
         furniture={furniture}
+        shop={shopNow}
         build={build}
         overlook={overlook}
         houses={houses}
@@ -1364,7 +1411,7 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
           )}
           {scene === "home" && (
             <button type="button" className="chip chip-btn" onClick={() => use("door")}>
-              {host ? `Leave ${hostName}'s den` : "Leave your den"}
+              {inShop ? "Leave the Ice Market" : host ? `Leave ${hostName}'s den` : "Leave your den"}
             </button>
           )}
           {scene === "town" && things.board > 0 && !mapView && (
@@ -1468,6 +1515,10 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
                 onBlur={() => setTyping(false)}
               />
             </form>
+          ) : inShop && scene === "home" ? (
+            <p className="hint">
+              Drag to look round the shop · scroll to zoom · click a counter, or the yeti behind it, to buy there
+            </p>
           ) : scene === "home" ? (
             <p className="hint">
               Drag to look round the room · scroll to zoom · click the bed, the bench or a chair to sit or lie down on it ·
@@ -1695,7 +1746,9 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
             />
           ) : isHomeSpot(panel) ? (
             <HomePanel spot={panel} ctx={ctx} onFurnish={startFurnishing} onBuild={startBuildingOutside} />
-          ) : isSeatSpot(panel) ? null : (
+          ) : isSeatSpot(panel) ? null : isCounterSpot(panel) ? (
+            <CounterPanel counter={counterById(panel)} said={keeperSaid?.counter === panel ? keeperSaid.text : null} ctx={ctx} kit={things} />
+          ) : (
             <PlacePanel
               place={placeById(panel)}
               ctx={ctx}

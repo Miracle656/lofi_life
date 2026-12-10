@@ -44,9 +44,9 @@ import { RESTS } from "./seats";
 import { BOARD_LENGTH, BoardModel } from "./wear";
 
 /** A course of the wall is one block high. */
-const COURSE = 0.62;
+export const COURSE = 0.62;
 /** How thick the wall is, and about how long each block. */
-const THICK = 0.55;
+export const THICK = 0.55;
 const BLOCK = 1.15;
 
 /** What each den's wall is built of: packed snow, cut ice, cave rock, and logs on a stone footing. */
@@ -126,7 +126,7 @@ function layBlocks(radius: number, courses: number): Block[] {
 const BLOCK_SHAPE = new THREE.BoxGeometry(1, COURSE * 0.95, THICK);
 const brush = new THREE.Object3D();
 
-function Walls({ tier, radius, courses }: { tier: number; radius: number; courses: number }) {
+export function Walls({ tier, radius, courses }: { tier: number; radius: number; courses: number }) {
   const mesh = useRef<THREE.InstancedMesh>(null);
   const blocks = useMemo(() => layBlocks(radius, courses), [radius, courses]);
   const look = WALLS[tier];
@@ -187,7 +187,7 @@ function Walls({ tier, radius, courses }: { tier: number; radius: number; course
  * drawn while the wall there stands at least `top` metres high, so nothing is left hanging
  * in the air where the wall has been taken down.
  */
-function OnWall({
+export function OnWall({
   angle,
   radius,
   courses,
@@ -216,7 +216,7 @@ function OnWall({
   );
 }
 
-const Painted = ({ shape, shadow = true }: { shape: THREE.BufferGeometry; shadow?: boolean }) => (
+export const Painted = ({ shape, shadow = true }: { shape: THREE.BufferGeometry; shadow?: boolean }) => (
   <mesh geometry={shape} material={PAINTED} castShadow={shadow} receiveShadow />
 );
 
@@ -230,7 +230,7 @@ const MOON = new THREE.MeshBasicMaterial({ color: "#fff6d8", toneMapped: false }
 const GLOBE = new THREE.SphereGeometry(1, 12, 9);
 
 /** A window with the night outside it. */
-function Window({ curtain }: { curtain: string }) {
+export function Window({ curtain }: { curtain: string }) {
   const frame = useMemo(() => windowShape(curtain), [curtain]);
   return (
     <>
@@ -261,7 +261,7 @@ const PICTURE = pictureShape();
 const BOARD = boardShape();
 const PEGS = pegsShape();
 
-function Sconce() {
+export function Sconce() {
   return (
     <>
       <Painted shape={SCONCE} shadow={false} />
@@ -321,7 +321,7 @@ function boards([light, dark]: [string, string]): THREE.CanvasTexture {
 /** How much floor one copy of the board picture covers, in metres. */
 const BOARDS_SPAN = 3.6;
 
-function Floor({ tier, radius }: { tier: number; radius: number }) {
+export function Floor({ tier, radius }: { tier: number; radius: number }) {
   const planks = useMemo(() => {
     const texture = boards(BOARDS[tier]);
     texture.repeat.set((radius * 2) / BOARDS_SPAN, (radius * 2) / BOARDS_SPAN);
@@ -443,7 +443,7 @@ const DOOR_TOP_SHAPE = doorTopShape();
 const BENCH = benchShape();
 
 /** The doorway. Its foot is always there; the rest comes down with the wall it stands in. */
-function Door({ radius }: { radius: number }) {
+export function Door({ radius }: { radius: number }) {
   const top = useRef<THREE.Mesh>(null);
   useFrame(({ camera }) => {
     if (top.current) top.current.visible = standing(0, radius, camera) > 0.5;

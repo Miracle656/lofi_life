@@ -59,6 +59,8 @@ import {
 } from "./layout";
 import { Houses, VACANT_SHOWN, type House } from "./Neighbourhood";
 import { fixtures, pieceSolids } from "./room";
+import { COUNTERS, SHOP_DOOR, SHOP_RADIUS, shopSolids } from "./shopLayout";
+import { ShopInterior } from "./Shop";
 import { seatsOf } from "./seats";
 import { Arena, type BoutSetup } from "./Arena";
 import { SlopeRace, type RaceSetup } from "./Slope";
@@ -93,6 +95,11 @@ export type WorldProps = {
   home?: { den: number; ice: number };
   /** The furniture standing in the room shown indoors. */
   furniture?: Placed[];
+  /**
+   * Set when indoors is a shop and not a den: the room shown is the shop's, with its counters
+   * and the yetis who work there. `saying` is what one of them is saying, and at which counter.
+   */
+  shop?: { saying: { counter: string; text: string } | null };
   /** Set while the player is arranging that furniture: clicks put pieces down and pick them up. */
   build?: Build;
   /**
@@ -210,6 +217,21 @@ function homeZone(tier: number, furniture: Placed[]): Zone {
     ],
   };
 }
+
+/** The inside of the Ice Market: the door to leave by, and a place to stand at each counter. */
+function shopZone(): Zone {
+  return {
+    centre: { x: 0, z: 0 },
+    limit: SHOP_RADIUS - BODY_RADIUS - 0.15,
+    reach: 2.2,
+    solids: shopSolids(),
+    stops: [
+      { id: "door", x: SHOP_DOOR.x, z: SHOP_DOOR.z - 1.6 },
+      ...COUNTERS.map((counter) => ({ id: counter.id as SpotId, ...counter.stand })),
+    ],
+  };
+}
+const SHOP_ZONE = shopZone();
 
 /** Keep a walker out of solid things and inside the zone. Returns the corrected position. */
 function resolve(x: number, z: number, zone: Zone): [number, number] {
@@ -1889,6 +1911,7 @@ export const World = memo(function World({
   me,
   home,
   furniture = NO_FURNITURE,
+  shop,
   build,
   overlook = null,
   preview,
@@ -1952,7 +1975,7 @@ export const World = memo(function World({
   // The room is worked out apart from the town, which is brought up to date every few seconds:
   // a yeti sat indoors must not be got up because of something that changed outside.
   const room = useMemo(() => homeZone(tier, furniture), [tier, furniture]);
-  const zone = inTown ? town : room;
+  const zone = inTown ? town : shop ? SHOP_ZONE : room;
   const drag = useRef<{ x: number; y: number; id: number; turning: boolean; time: number } | null>(null);
   const turning = useRef(false);
 
@@ -2153,14 +2176,18 @@ export const World = memo(function World({
               <circleGeometry args={[zone.limit + 1, 24]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
             </mesh>
-            <HomeInterior
-              tier={tier}
-              ice={home?.ice ?? me?.ice ?? 0}
-              board={me?.wear.board ?? 0}
-              furniture={furniture}
-              build={build}
-              onPick={walking ? walkToStop : undefined}
-            />
+            {shop ? (
+              <ShopInterior board={me?.wear.board ?? 0} saying={shop.saying} onPick={walking ? walkToStop : undefined} />
+            ) : (
+              <HomeInterior
+                tier={tier}
+                ice={home?.ice ?? me?.ice ?? 0}
+                board={me?.wear.board ?? 0}
+                furniture={furniture}
+                build={build}
+                onPick={walking ? walkToStop : undefined}
+              />
+            )}
           </>
         )}
 

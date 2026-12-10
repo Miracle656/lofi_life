@@ -1,4 +1,5 @@
 /** What you see when you walk into a place: one panel per building, built from small sections. */
+import type { Counter } from "../world/shopLayout";
 import { useMemo, useState } from "react";
 import { resolveRecipient } from "../chain/queries";
 import { FEE_RESERVE, formatSui, parseSui } from "../chain/sui";
@@ -125,6 +126,27 @@ export function PlacePanel({
     default:
       return null;
   }
+}
+
+/** What you see at a counter in the Ice Market: what its keeper said, and what it sells. */
+export function CounterPanel({ counter, said, ctx, kit }: { counter?: Counter; said: string | null; ctx: Ctx; kit: Kit }) {
+  if (!counter) return null;
+  return (
+    <>
+      <section className="card">
+        <h2>{counter.keeper.name}</h2>
+        <p>“{said ?? counter.keeper.lines[0]}”</p>
+      </section>
+      {counter.kind === "ice" && <ThawSection {...ctx} />}
+      {counter.kind === "cones" && <SnackSection {...ctx} />}
+      {counter.kind === "wear" && (
+        <>
+          <GearStalls ctx={ctx} kit={kit} />
+          <HatSection {...ctx} />
+        </>
+      )}
+    </>
+  );
 }
 
 /** What you see when you use a piece of furniture inside your den. */
