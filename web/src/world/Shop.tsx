@@ -6,15 +6,25 @@
  * way, with the wall nearest the camera taken down.
  */
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Ball, Box, Cone, Cyl, DARK_WOOD, GLOW, ICE, SNOW, WOOD } from "./buildings";
 import { groundShape, pinesShape } from "./denModels";
 import { COURSE, Door, Floor, OnWall, Painted, Sconce, THICK, Walls, Window } from "./Home";
 import { PAINTED } from "./instanced";
 import { NameTag, SpeechBubble, SpotLabel } from "./labels";
-import type { SpotId } from "./layout";
-import { COUNTERS, COUNTER_WIDTH, SHOP_DOOR, SHOP_HEIGHT, SHOP_LOOK, SHOP_RADIUS, type Counter } from "./shopLayout";
+import { TOWN_KEEPERS, type TownKeeper } from "./benches";
+import type { PlaceId, SpotId } from "./layout";
+import {
+  COUNTERS,
+  COUNTER_WIDTH,
+  SHOP_DOOR,
+  SHOP_HEIGHT,
+  SHOP_LOOK,
+  SHOP_RADIUS,
+  type Counter,
+  type Keeper,
+} from "./shopLayout";
 import { player } from "./state";
 import { BoardModel } from "./wear";
 import { Yeti3D } from "./Yeti3D";
@@ -23,17 +33,33 @@ const pointer = (cursor: string) => () => void (document.body.style.cursor = cur
 const STILL = () => 0;
 const SCARVES = ["#d8453f", "#3f7fd8", "#63dcc0", "#e0a526", "#a99bff"];
 
-/** A yeti behind its counter. It looks out over the shop, and turns to a customer who comes near. */
-function KeeperYeti({ counter, saying, onPick }: { counter: Counter; saying: string | null; onPick?: () => void }) {
+/**
+ * A yeti who works somewhere: behind a counter, or out in front of a shop. It faces `rest`
+ * until a customer comes near, and then turns to them.
+ */
+export function KeeperYeti({
+  at: keeperAt,
+  rest,
+  keeper,
+  tag,
+  saying,
+  onPick,
+}: {
+  at: { x: number; z: number };
+  /** The way it faces when nobody is near. */
+  rest: number;
+  keeper: Keeper;
+  /** What its name tag says. */
+  tag: string;
+  saying: string | null;
+  onPick?: () => void;
+}) {
   const group = useRef<THREE.Group>(null);
-  const { keeperAt, keeper } = counter;
-  const heading = useRef(Math.atan2(-keeperAt.x, -keeperAt.z));
+  const heading = useRef(rest);
   useFrame((_, rawDelta) => {
     const delta = Math.min(rawDelta, 0.05);
     const near = Math.hypot(player.x - keeperAt.x, player.z - keeperAt.z) < 6.5;
-    const toward = near
-      ? Math.atan2(player.x - keeperAt.x, player.z - keeperAt.z)
-      : Math.atan2(-keeperAt.x, -keeperAt.z);
+    const toward = near ? Math.atan2(player.x - keeperAt.x, player.z - keeperAt.z) : rest;
     const turn = toward - heading.current;
     heading.current += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, delta * 4);
     if (group.current) group.current.rotation.y = heading.current;
@@ -43,9 +69,54 @@ function KeeperYeti({ counter, saying, onPick }: { counter: Counter; saying: str
       <group ref={group}>
         <Yeti3D look={keeper.look} hat={keeper.hat} wear={keeper.wear} speed={STILL} />
       </group>
-      <NameTag name={`${keeper.name} · ${counter.sells}`} height={3.7} dot="#ffd166" onPick={onPick} />
+      <NameTag name={tag} height={3.7} dot="#ffd166" onPick={onPick} />
       {saying && <SpeechBubble text={saying} height={4.45} />}
     </group>
+  );
+}
+
+/** One of the yetis who mind the shops in town. It speaks up when the player comes close. */
+function TownKeeperYeti({ minder, onPick }: { minder: TownKeeper; onPick?: () => void }) {
+  const [line, setLine] = useState<string | null>(null);
+  const near = useRef(false);
+  useFrame(() => {
+    const close = Math.hypot(player.x - minder.at.x, player.z - minder.at.z) < 7;
+    if (close === near.current) return;
+    near.current = close;
+    const lines = minder.keeper.lines;
+    setLine(close ? lines[Math.floor(Math.random() * lines.length)] : null);
+  });
+  const click = (event: ThreeEvent<MouseEvent>) => {
+    if (event.delta > 6) return;
+    event.stopPropagation();
+    onPick?.();
+  };
+  return (
+    <group
+      onClick={onPick ? click : undefined}
+      onPointerOver={onPick ? pointer("pointer") : undefined}
+      onPointerOut={onPick ? pointer("auto") : undefined}
+    >
+      <KeeperYeti
+        at={minder.at}
+        rest={minder.rest}
+        keeper={minder.keeper}
+        tag={`${minder.keeper.name} · ${minder.job}`}
+        saying={line}
+        onPick={onPick}
+      />
+    </group>
+  );
+}
+
+/** The yetis who mind the shops, each out in front of its own. Clicking one walks to its shop. */
+export function TownKeepers({ onPick }: { onPick?: (id: PlaceId) => void }) {
+  return (
+    <>
+      {TOWN_KEEPERS.map((minder) => (
+        <TownKeeperYeti key={minder.place} minder={minder} onPick={onPick ? () => onPick(minder.place) : undefined} />
+      ))}
+    </>
   );
 }
 
@@ -198,7 +269,10 @@ export function ShopInterior({
           </group>
           <group {...usable(counter.id)}>
             <KeeperYeti
-              counter={counter}
+              at={counter.keeperAt}
+              rest={Math.atan2(-counter.keeperAt.x, -counter.keeperAt.z)}
+              keeper={counter.keeper}
+              tag={`${counter.keeper.name} · ${counter.sells}`}
               saying={saying?.counter === counter.id ? saying.text : null}
               onPick={onPick ? () => onPick(counter.id) : undefined}
             />

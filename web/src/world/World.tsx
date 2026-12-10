@@ -60,7 +60,7 @@ import {
 import { Houses, VACANT_SHOWN, type House } from "./Neighbourhood";
 import { fixtures, pieceSolids } from "./room";
 import { COUNTERS, SHOP_DOOR, SHOP_RADIUS, shopSolids } from "./shopLayout";
-import { ShopInterior } from "./Shop";
+import { ShopInterior, TownKeepers } from "./Shop";
 import { seatsOf } from "./seats";
 import { Arena, type BoutSetup } from "./Arena";
 import { SlopeRace, type RaceSetup } from "./Slope";
@@ -2097,6 +2097,7 @@ export const World = memo(function World({
             />
             <Lamps rings={rings} />
             <Benches rings={rings} onPick={walking && !mapView ? pick : undefined} />
+            {!mapView && <TownKeepers onPick={walking ? pick : undefined} />}
             <Snowfall follow={playing} />
             {playing && <BoardFx />}
             <Places

@@ -7,6 +7,7 @@
  * it; the yetis about town sit on them of their own accord (see errands.ts). Where the
  * benches stand follows from the size of the town alone, so every player sees the same ones.
  */
+import type { Keeper } from "./shopLayout";
 import type { ThreeEvent } from "@react-three/fiber";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -119,7 +120,7 @@ export function benchSeats(rings: number): Seat[] {
 // ---------- the rest of what stands about ----------
 
 /** A spot beside a place, given in the place's own terms: x runs along its front, z out from its middle toward the square. */
-function beside(id: PlaceId, x: number, z: number): { x: number; z: number } {
+export function beside(id: PlaceId, x: number, z: number): { x: number; z: number } {
   const place = placeById(id);
   const turn = facing(place);
   // The place is built bigger than its model, and what stands beside it is that much further out.
@@ -191,6 +192,66 @@ export const SNOWMEN = [
   { x: -12, z: 6 },
 ];
 
+/**
+ * The yetis who mind the shops, each stood out in front of its own. They belong to the game,
+ * not to any player. Like the ones inside the Ice Market, their names nod at how Sui works
+ * and they are nobody real.
+ */
+export type TownKeeper = { place: PlaceId; at: { x: number; z: number }; rest: number; job: string; keeper: Keeper };
+
+const minds = (place: PlaceId, x: number, z: number, job: string, keeper: Keeper): TownKeeper => ({
+  place,
+  at: beside(place, x, z),
+  rest: facing(placeById(place)),
+  job,
+  keeper,
+});
+
+export const TOWN_KEEPERS: TownKeeper[] = [
+  minds("cafe", -1.5, 3.8, "Cafe", {
+    name: "Mellow Byte",
+    look: { fur: 3, skin: 2, tuft: 3 },
+    hat: 2,
+    wear: { neck: 3, body: 0, board: 0 },
+    lines: ["Shift going? The cones will not pour themselves.", "Slow beats, cold cones. Come and work a shift."],
+  }),
+  minds("bazaar", 0, -1.25, "Bazaar", {
+    name: "Ledger Lou",
+    look: { fur: 5, skin: 1, tuft: 0 },
+    hat: 0,
+    wear: { neck: 1, body: 0, board: 0 },
+    lines: ["Every bid, every ask, all out in the open. Want to run a stall?", "Best prices on the mountain, and the book to prove it."],
+  }),
+  minds("wharf", -1.3, 4, "Wharf", {
+    name: "Captain Blob",
+    look: { fur: 2, skin: 0, tuft: 2 },
+    hat: 1,
+    wear: { neck: 0, body: 5, board: 0 },
+    lines: ["Crates in, crates out, and not one ever lost. Lend a hand?", "Whatever you store here is still here next year."],
+  }),
+  minds("lodge", 1.9, 4, "Lodge", {
+    name: "Quorum Quinn",
+    look: { fur: 7, skin: 3, tuft: 1 },
+    hat: 0,
+    wear: { neck: 2, body: 4, board: 0 },
+    lines: ["Two thirds of us awake at all times. Care to keep the watch?", "The night watch pays well, if your level is up to it."],
+  }),
+  minds("academy", -2.9, 4.4, "Academy", {
+    name: "Professor Borrow",
+    look: { fur: 1, skin: 3, tuft: 2 },
+    hat: 3,
+    wear: { neck: 1, body: 0, board: 0 },
+    lines: ["You may look at it, or you may change it. Not both at once. Come and study.", "A lesson costs a little SNOW and makes you a level wiser."],
+  }),
+  minds("post", 1.05, 1.35, "Post", {
+    name: "Postie Ping",
+    look: { fur: 6, skin: 1, tuft: 3 },
+    hat: 1,
+    wear: { neck: 2, body: 0, board: 0 },
+    lines: ["Anything for a neighbour? It gets there in under a second.", "Gifts waiting are pinned up on the board."],
+  }),
+];
+
 /** What stands outside the shops, beyond the round footprint each shop already has. See buildings.tsx. */
 const CLUTTER: [PlaceId, number, number, number][] = [
   // the wharf's crates
@@ -225,6 +286,7 @@ export function streetSolids(rings: number): { x: number; z: number; radius: num
       ...benchSeats(rings).map((seat) => ({ x: seat.x, z: seat.z, radius: 0.55 })),
       ...lampSpots(rings).map((lamp) => ({ ...lamp, radius: 0.2 })),
       ...SNOWMEN.map((snowman) => ({ ...snowman, radius: 0.75 })),
+      ...TOWN_KEEPERS.map((keeper) => ({ ...keeper.at, radius: 0.6 })),
       ...CLUTTER.map(([place, x, z, radius]) => ({ ...beside(place, x, z), radius: radius * placeById(place).scale })),
     ];
     solidsKnown.set(rings, solids);

@@ -536,6 +536,23 @@ function build(rings: number): Land {
     return false;
   };
 
+  /**
+   * True in front of a shop: on its forecourt, or beside the path that runs to it from the
+   * square. Nothing is planted there, so a shop is seen from the square and from its path.
+   */
+  const inFrontOf = (place: { x: number; z: number; radius: number }, x: number, z: number) => {
+    const dx = TOWN_CENTER.x - place.x;
+    const dz = TOWN_CENTER.z - place.z;
+    const length = Math.hypot(dx, dz) || 1;
+    // How far along the path from the shop toward the square, and how far to one side of it.
+    const along = ((x - place.x) * dx + (z - place.z) * dz) / length;
+    const aside = Math.abs((x - place.x) * dz - (z - place.z) * dx) / length;
+    if (along < 0 || along > length) return false;
+    // A wide apron by the shop, narrowing to a clear strip either side of the path.
+    const apron = place.radius + 16;
+    return aside < (along < apron ? place.radius + 5 : 6);
+  };
+
   const trees: Tree[] = [];
   // Round the town the trees are where they have always been: behind the dens, clear of the roads.
   for (let index = 0, planted = 0; index < 2600 && planted < 520; index++) {
@@ -545,7 +562,7 @@ function build(rings: number): Land {
     const z = TOWN_CENTER.z + Math.sin(angle) * out;
     if (out < flat && seeded(index + 77) > 0.42) continue;
     let blocked =
-      PLACES.some((place) => far(x - place.x, z - place.z) < place.radius + 5) ||
+      PLACES.some((place) => far(x - place.x, z - place.z) < place.radius + 6 || inFrontOf(place, x, z)) ||
       PIER.some((patch) => far(x - patch.x, z - patch.z) < patch.radius) ||
       far(x - LAKE.x, z - LAKE.z) < LAKE.radius + 3 ||
       (out < roadRadius(rings - 1) + 2 && onSpoke(x, z, 3.5));
