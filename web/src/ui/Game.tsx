@@ -92,6 +92,7 @@ import { InstinctsApp, MemoriesApp, instinctsInWords, useAutopilot, useInstincts
 import { CetusApp, TokenList, TradeApp } from "./defi";
 import { Button, Meter, Sheet, toast } from "./kit";
 import { Quests } from "./quests";
+import { HAULS } from "../world/haul";
 import { ALL_THREE_XP, DAILY, DAILY_XP, MISSIONS, STREAK_CAP, STREAK_SNOW, dayOf, type Doings } from "../game/quests";
 import {
   Account,
@@ -189,6 +190,8 @@ const AT_HOME = 9;
 
 const HOME_SPOTS: readonly string[] = ["door", "icebox", "plans", "keepsakes"];
 const isHomeSpot = (id: SpotId): id is HomeSpotId => HOME_SPOTS.includes(id);
+/** Where each job is done, in the order of JOBS. */
+const WORKPLACES: PlaceId[] = HAULS.map((_, job) => PLACES.find((place) => place.job === job)!.id);
 const isPlace = (id: string): id is PlaceId => PLACES.some((place) => place.id === id);
 const isTyping = (event: KeyboardEvent) =>
   /^(INPUT|TEXTAREA|SELECT)$/.test((event.target as HTMLElement | null)?.tagName ?? "");
@@ -1171,6 +1174,45 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
     return () => window.removeEventListener("keydown", onKey);
   }, [near, anySheetOpen, use, scene, resetView, furnishing, plotting, building, stopBuilding, turnHeld, letGo, racing, leaveRace, fighting, leaveRing, goHome, host, things.board, mapView, toggleBoard, toggleSit]);
 
+  // ---------- a shift of real work: carrying loads from one shop to another ----------
+  const [haul, setHaul] = useState<{ job: number; done: number; carrying: boolean } | null>(null);
+  /** Start a shift. The yeti is sent to where the loads are stacked; the chain is told when the last is down. */
+  function startShift(job: number) {
+    const run = HAULS[job];
+    if (!run) return void work(job);
+    setPanel(null);
+    setShift(null);
+    setHaul({ job, done: 0, carrying: false });
+    if (scene === "home") leaveDen();
+    setMapView(false);
+    Object.assign(player, { target: { x: run.from.x, z: run.from.z }, goal: null, hurry: true });
+  }
+  const haulNow = useRef(haul);
+  haulNow.current = haul;
+  /** The yeti has got to where it was going: pick a load up, or put one down. */
+  const onHaulReach = useCallback(() => {
+    const now = haulNow.current;
+    if (!now) return;
+    const run = HAULS[now.job];
+    if (!now.carrying) {
+      setHaul({ ...now, carrying: true });
+      return;
+    }
+    const done = now.done + 1;
+    if (done < run.loads) {
+      setHaul({ ...now, done, carrying: false });
+      return;
+    }
+    // The last one is down: the shift is worked on chain, and its pay shown at the workplace.
+    setHaul(null);
+    void workRef.current(now.job).then(() => setPanel(WORKPLACES[now.job] ?? null));
+  }, []);
+  const haulProp = useMemo(
+    () => (haul && scene === "town" ? { run: HAULS[haul.job], done: haul.done, carrying: haul.carrying, onReach: onHaulReach } : undefined),
+    [haul, scene, onHaulReach],
+  );
+  const workRef = useRef<(job: number) => Promise<void>>(async () => {});
+
   async function work(job: number) {
     const result = await run(`work-${job}`, workTx(yeti.id, job));
     const event = result?.events.find((e) => e.type.endsWith("::ShiftWorked"));
@@ -1183,6 +1225,8 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
       levelAfter: Number(event.json.level),
     });
   }
+
+  workRef.current = work;
 
   const nearSeat = near && isSeatSpot(near) ? seats.find((seat) => seat.id === near) : undefined;
   const nearInfo = nearSeat
@@ -1245,6 +1289,7 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
         home={host || SAMPLE_TIER !== null ? room : undefined}
         furniture={furniture}
         shop={shopNow}
+        haul={haulProp}
         build={build}
         overlook={overlook}
         houses={houses}
@@ -1417,6 +1462,33 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
               {waiting} gift{waiting === 1 ? "" : "s"} waiting
             </button>
           )}
+        </div>
+      )}
+
+      {haul && !away && (
+        <div className="hud hud-banner hud-haul banner banner-good" role="status">
+          <strong>
+            On shift: {haul.done} of {HAULS[haul.job].loads} {HAULS[haul.job].many} moved.
+          </strong>{" "}
+          {busy === `work-${haul.job}`
+            ? "Clocking off…"
+            : haul.carrying
+              ? `Carry it to ${HAULS[haul.job].to.name}.`
+              : `Fetch a ${HAULS[haul.job].one} from ${HAULS[haul.job].from.name}.`}
+          <button
+            type="button"
+            className="banner-btn"
+            onClick={() => {
+              const run = HAULS[haul.job];
+              const spot = haul.carrying ? run.to : run.from;
+              Object.assign(player, { target: { x: spot.x, z: spot.z }, goal: null, hurry: true });
+            }}
+          >
+            Walk there
+          </button>
+          <button type="button" className="banner-btn banner-btn-quiet" onClick={() => setHaul(null)}>
+            Stop
+          </button>
         </div>
       )}
 
@@ -1817,7 +1889,7 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
               neighbours={neighbours.data ?? []}
               neighboursState={neighbours.isPending ? "loading" : neighbours.isError ? "error" : "ready"}
               shift={shift}
-              onWork={work}
+              onWork={startShift}
               onGift={setGiftTo}
             />
           ))}

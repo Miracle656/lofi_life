@@ -1,4 +1,5 @@
 /** What you see when you walk into a place: one panel per building, built from small sections. */
+import { HAULS } from "../world/haul";
 import type { Counter } from "../world/shopLayout";
 import { useMemo, useState } from "react";
 import { resolveRecipient } from "../chain/queries";
@@ -284,7 +285,9 @@ function JobSection({
           </div>
         </div>
         <p className="fine">
-          A shift costs {cost} chill. You have {view.chill}.
+          A shift is {HAULS[index].loads} {HAULS[index].many} to carry from {HAULS[index].from.name} to{" "}
+          {HAULS[index].to.name}. It costs {cost} chill, and you are paid when the last one is down. You have{" "}
+          {view.chill} chill.
           {job.spread > 0 && " The pay is rolled on chain, so nobody knows it until the shift is done."}
         </p>
         <Button
@@ -299,7 +302,7 @@ function JobSection({
               ? `Too warm · ready in ${formatDuration(wait)}`
               : shift
                 ? "Work another shift"
-                : "Work a shift"}
+                : "Start a shift"}
         </Button>
       </section>
       <p className="fine panel-note">

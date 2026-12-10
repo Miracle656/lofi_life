@@ -16,6 +16,7 @@ import { useEffect, useMemo, useState } from "react";
 import { NO_JOURNAL, NO_QUEST_LOG } from "../chain/types";
 import { dayOf, todays, type Doings } from "../game/quests";
 import { Quests } from "../ui/quests";
+import { HAULS } from "../world/haul";
 import type { Resident } from "../chain/types";
 import { fetchNeighbours } from "../chain/queries";
 import { TOWNS } from "../config";
@@ -96,6 +97,19 @@ export default function Streets() {
       })),
     [residents],
   );
+  // With `haul=N` in the address, job N's shift is under way, to watch a load picked up and put down.
+  const [haul, setHaul] = useState({ done: 1, carrying: false });
+  const haulNow = useMemo(
+    () =>
+      params.has("haul")
+        ? {
+            run: HAULS[Number(params.get("haul")) || 0],
+            ...haul,
+            onReach: () => setHaul((now) => (now.carrying ? { done: now.done + 1, carrying: false } : { ...now, carrying: true })),
+          }
+        : undefined,
+    [haul],
+  );
   const shown = useMemo(() => residents.slice(0, Number(params.get("most")) || 18), [residents]);
   return (
     <div style={{ position: "fixed", inset: 0 }}>
@@ -107,7 +121,7 @@ export default function Streets() {
       {params.has("shop") ? (
         <World mode="play" scene="home" shop={SHOP} me={ME} houses={houses} residents={[]} />
       ) : (
-        <World mode="play" scene="town" me={ME} houses={houses} residents={shown} mapView={mapView} />
+        <World mode="play" scene="town" me={ME} houses={houses} residents={shown} mapView={mapView} haul={haulNow} />
       )}
     </div>
   );

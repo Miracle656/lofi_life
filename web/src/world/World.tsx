@@ -61,6 +61,7 @@ import { Houses, VACANT_SHOWN, type House } from "./Neighbourhood";
 import { fixtures, pieceSolids } from "./room";
 import { COUNTERS, SHOP_DOOR, SHOP_RADIUS, shopSolids } from "./shopLayout";
 import { ShopInterior, TownKeepers } from "./Shop";
+import { HaulRun, type Haul } from "./haul";
 import { seatsOf } from "./seats";
 import { Arena, type BoutSetup } from "./Arena";
 import { SlopeRace, type RaceSetup } from "./Slope";
@@ -95,6 +96,8 @@ export type WorldProps = {
   home?: { den: number; ice: number };
   /** The furniture standing in the room shown indoors. */
   furniture?: Placed[];
+  /** A shift being worked: the loads to carry, how far along it is, and what to do when the yeti gets where it is going. */
+  haul?: { run: Haul; done: number; carrying: boolean; onReach: () => void };
   /**
    * Set when indoors is a shop and not a den: the room shown is the shop's, with its counters
    * and the yetis who work there. `saying` is what one of them is saying, and at which counter.
@@ -1913,6 +1916,7 @@ export const World = memo(function World({
   home,
   furniture = NO_FURNITURE,
   shop,
+  haul,
   build,
   overlook = null,
   preview,
@@ -2098,6 +2102,7 @@ export const World = memo(function World({
             <Lamps rings={rings} />
             <Benches rings={rings} onPick={walking && !mapView ? pick : undefined} />
             {!mapView && <TownKeepers onPick={walking ? pick : undefined} />}
+            {haul && <HaulRun haul={haul.run} done={haul.done} carrying={haul.carrying} onReach={haul.onReach} />}
             <Snowfall follow={playing} />
             {playing && <BoardFx />}
             <Places

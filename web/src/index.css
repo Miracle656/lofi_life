@@ -3262,3 +3262,16 @@ img.phone-icon {
 .quest-list-long .quest {
   padding: 10px 12px;
 }
+
+/* ---------- a shift under way ---------- */
+
+.hud-haul {
+  top: 78px;
+  max-width: min(620px, calc(100vw - 32px));
+}
+
+.banner-btn-quiet {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--card-border);
+}
