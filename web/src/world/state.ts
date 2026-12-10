@@ -47,6 +47,8 @@ export const player = {
   riding: false,
   /** True while it has a load in its arms, on a shift. */
   carrying: false,
+  /** Until when it is eating a snow cone, by the clock `performance.now()` reads. */
+  eatUntil: 0,
   /** On the board: how hard it is turning, from -1 to 1. Turning to its left is positive. */
   carve: 0,
   /**

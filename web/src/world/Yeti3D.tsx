@@ -98,6 +98,8 @@ type Props = {
   phone?: () => boolean;
   /** Read every frame: whether it is carrying something in both arms, held out in front of its chest. */
   carry?: () => boolean;
+  /** Read every frame: whether it is eating a snow cone, held up to its mouth in its left hand. */
+  eat?: () => boolean;
 };
 
 /** One part of the body, with its ink outline drawn behind it. */
@@ -135,6 +137,7 @@ export function Yeti3D({
   fight,
   phone,
   carry,
+  eat,
   wear,
 }: Props) {
   const parts = yetiParts(detail);
@@ -168,8 +171,11 @@ export function Yeti3D({
   const breath = useRef(Math.random() * 10);
   const untilBlink = useRef(1 + Math.random() * 4);
   // The frame loop outlives renders, so it reads the latest values through a ref.
-  const latest = useRef({ open: eyesOpen, shut: eyesShut, stride, ride, rest, fight, phone, carry });
-  latest.current = { open: eyesOpen, shut: eyesShut, stride, ride, rest, fight, phone, carry };
+  const latest = useRef({ open: eyesOpen, shut: eyesShut, stride, ride, rest, fight, phone, carry, eat });
+  latest.current = { open: eyesOpen, shut: eyesShut, stride, ride, rest, fight, phone, carry, eat };
+  /** How far the cone is up at its mouth, from 0 to 1. */
+  const eating = useRef(0);
+  const cone = useRef<Group>(null);
   /** How far its arms are up round a load, from 0 to 1, eased like the phone. */
   const carrying = useRef(0);
   /** How far its phone is out, from 0 to 1, eased so that the arm comes up and goes down again. */
@@ -261,6 +267,23 @@ export function Yeti3D({
         arm.splay += (CARRY.splay - arm.splay) * laden;
       }
       now.lean -= 0.07 * laden;
+    }
+
+    // Eating a snow cone, its left hand brings it up to its mouth and away again, a lick at a time.
+    eating.current += ((latest.current.eat?.() ? 1 : 0) - eating.current) * (1 - Math.exp(-delta * 7));
+    const munch = eating.current;
+    if (munch > 0.01) {
+      const lick = 0.5 + 0.5 * Math.sin(breath.current * 5.5);
+      const arm = now.arms[0];
+      arm.shoulder += (EAT.shoulder + lick * 0.22 - arm.shoulder) * munch;
+      arm.elbow += (EAT.elbow - lick * 0.3 - arm.elbow) * munch;
+      arm.splay += (EAT.splay - arm.splay) * munch;
+      now.nod += 0.12 * munch * (1 - lick);
+    }
+    if (cone.current) {
+      cone.current.visible = munch > 0.3;
+      // Held upright, whatever the arm is doing.
+      cone.current.rotation.x = -(now.recline + now.lean + now.arms[0].shoulder - now.arms[0].elbow);
     }
 
     // Standing still, the yeti breathes: the chest lifts a little and the head tips slowly.
@@ -382,6 +405,18 @@ export function Yeti3D({
                 {wear && wear.body > 0 && <JacketSleeve kind={wear.body} part="lower" detail={detail} />}
                 <group position={[0, -BODY.forearm - 0.08, 0.02]} scale={[side, 1, 1]}>
                   <Piece geometry={parts.hand} material={skin} ink={full && INK_SKIN} shadow />
+                  {eat && index === 0 && (
+                    <group ref={cone} visible={false} position={[0, -0.06, 0.12]}>
+                      <mesh position={[0, 0.1, 0]} rotation={[Math.PI, 0, 0]}>
+                        <coneGeometry args={[0.11, 0.3, 8]} />
+                        <meshStandardMaterial color="#f2c08a" />
+                      </mesh>
+                      <mesh position={[0, 0.3, 0]}>
+                        <sphereGeometry args={[0.14, 10, 8]} />
+                        <meshStandardMaterial color="#ff8fb1" />
+                      </mesh>
+                    </group>
+                  )}
                   {rest && index === 0 && (
                     <group ref={mug} visible={false} position={[0, -0.1, 0.1]}>
                       <Mug />
@@ -432,6 +467,9 @@ export function Yeti3D({
     </group>
   );
 }
+
+/** How the left arm holds a snow cone up to the mouth. */
+const EAT = { shoulder: -0.98, elbow: 2.15, splay: -0.3 };
 
 /** How the arms are held round a load: upper arms forward, forearms level, hands a little in. */
 const CARRY = { shoulder: -0.62, elbow: 0.95, splay: 0.1 };

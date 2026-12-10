@@ -92,6 +92,7 @@ import { InstinctsApp, MemoriesApp, instinctsInWords, useAutopilot, useInstincts
 import { CetusApp, TokenList, TradeApp } from "./defi";
 import { Button, Meter, Sheet, toast } from "./kit";
 import { Quests } from "./quests";
+import { whereIs } from "../world/chatter";
 import { HAULS } from "../world/haul";
 import { ALL_THREE_XP, DAILY, DAILY_XP, MISSIONS, STREAK_CAP, STREAK_SNOW, dayOf, type Doings } from "../game/quests";
 import {
@@ -205,7 +206,7 @@ function describe(id: SpotId, den: number, houses: House[], shop = false): { nam
   if (isHouseSpot(id)) {
     const house = houses.find((candidate) => candidate.id === houseOwner(id));
     if (!house) return null;
-    return house.mine ? { name: "Your Den", blurb: "Go inside" } : { name: `${house.name}'s den`, blurb: "Visit" };
+    return house.mine ? { name: "Your Den", blurb: "Go inside" } : { name: `${house.name}'s den`, blurb: "Knock" };
   }
   if (isHomeSpot(id)) return homeLayout(den).spots.find((spot) => spot.id === id) ?? null;
   return placeById(id);
@@ -501,6 +502,41 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
     if (place > 0) seenAt(`place:${place}`, arriveTx(yeti.id, place));
   }, [seenAt, yeti.id]);
 
+  /**
+   * Knock at another yeti's door and wait. A yeti that is at home comes to the door and lets
+   * the caller in; if it is out, nobody answers and the caller stays outside. Walking off
+   * while waiting calls it off.
+   */
+  const [knocking, setKnocking] = useState<{ name: string; answered: boolean | null } | null>(null);
+  const knockTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(knockTimer.current), []);
+  const knock = useCallback(
+    (other: Resident) => {
+      const door = PLOTS[other.house]?.door;
+      if (!door) return;
+      const hostName = yetiName(other.nameAdj, other.nameNoun);
+      window.clearTimeout(knockTimer.current);
+      setKnocking({ name: hostName, answered: null });
+      Object.assign(player, { target: null, goal: null });
+      const stillThere = () => Math.hypot(player.x - door.x, player.z - door.z) < 5;
+      knockTimer.current = window.setTimeout(() => {
+        if (!stillThere()) return setKnocking(null);
+        // It is at home if it is standing at its own den, where everyone in town can see it.
+        const at = whereIs(other.id);
+        const home = at !== undefined && at !== null && Math.hypot(at.x - door.x, at.z - door.z) < 9;
+        setKnocking({ name: hostName, answered: home });
+        knockTimer.current = window.setTimeout(
+          () => {
+            setKnocking(null);
+            if (home && stillThere()) goInside(other);
+          },
+          home ? 1100 : 3200,
+        );
+      }, 2600);
+    },
+    [goInside],
+  );
+
   /** Back out where it came in, turned to face away from the door. */
   const leaveDen = useCallback(() => {
     const { x, z, heading } = cameIn.current;
@@ -536,7 +572,7 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
         const owner = houseOwner(id);
         const other = everyone.current.find((resident) => resident.id === owner);
         if (owner === yeti.id) goInside(null);
-        else if (other) goInside(other);
+        else if (other) knock(other);
       } else if (id === "door") {
         leaveDen();
       } else if (id === "market") {
@@ -557,7 +593,7 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
         if (place > 0) seenAt(`place:${place}`, arriveTx(yeti.id, place));
       }
     },
-    [goInside, goInShop, leaveDen, yeti.id, seenAt],
+    [goInside, goInShop, knock, leaveDen, yeti.id, seenAt],
   );
 
   const resetView = useCallback(() => resetCamera(scene === "home" ? HOME_PITCH : DEFAULT_PITCH), [scene]);
@@ -1461,6 +1497,24 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
             >
               {waiting} gift{waiting === 1 ? "" : "s"} waiting
             </button>
+          )}
+        </div>
+      )}
+
+      {knocking && !away && (
+        <div className={`hud hud-banner hud-haul banner ${knocking.answered === false ? "banner-bad" : "banner-own"}`} role="status">
+          {knocking.answered === null ? (
+            <>
+              <strong>Knock, knock.</strong> Waiting at {knocking.name}'s door…
+            </>
+          ) : knocking.answered ? (
+            <>
+              <strong>{knocking.name} opens the door.</strong> Come in.
+            </>
+          ) : (
+            <>
+              <strong>Nobody answers.</strong> {knocking.name} is out. Try again when you see them at their den.
+            </>
           )}
         </div>
       )}

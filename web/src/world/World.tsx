@@ -1277,6 +1277,7 @@ function PlayerYeti({
           rest={() => player.rest}
           phone={() => latest.current.phoneOut}
           carry={() => player.carrying}
+          eat={() => performance.now() < player.eatUntil}
           ride={() => (player.riding ? stance.current : null)}
           wear={worn}
         />

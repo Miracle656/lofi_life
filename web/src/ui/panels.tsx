@@ -1,4 +1,5 @@
 /** What you see when you walk into a place: one panel per building, built from small sections. */
+import { player } from "../world/state";
 import { HAULS } from "../world/haul";
 import type { Counter } from "../world/shopLayout";
 import { useMemo, useState } from "react";
@@ -380,7 +381,17 @@ export function ThawSection({ yeti, view, now, run, busy }: Ctx) {
               </button>
             </div>
             <Button
-              onClick={() => run("ice", buyIceTx(yeti.id, count)).then(() => setPicked(null))}
+              onClick={() =>
+                run("ice", buyIceTx(yeti.id, count)).then((result) => {
+                  setPicked(null);
+                  if (result) {
+                    toast(
+                      `Bought ${count} ${count === 1 ? "block" : "blocks"} of ice for ${cost} SNOW. You now have ${view.ice + count}.`,
+                      "good",
+                    );
+                  }
+                })
+              }
               busy={busy === "ice"}
               disabled={busy !== null || view.snow < cost}
             >
@@ -432,7 +443,14 @@ function SnackSection({ yeti, view, now, run, busy }: Ctx) {
       <Button
         block
         variant="soft"
-        onClick={() => run("snack", snackTx(yeti.id))}
+        onClick={() =>
+          run("snack", snackTx(yeti.id)).then((result) => {
+            if (!result) return;
+            // The yeti eats it where it stands.
+            player.eatUntil = performance.now() + 6000;
+            toast(`A snow cone: +${SNACK.chill} chill, for ${SNACK.cost} SNOW.`, "good");
+          })
+        }
         busy={busy === "snack"}
         disabled={busy !== null || wait > 0 || view.snow < SNACK.cost}
       >
@@ -487,7 +505,11 @@ function HatSection({ yeti, view, run, busy }: Ctx) {
               <Button
                 size="sm"
                 variant={view.hat === index ? "ghost" : "soft"}
-                onClick={() => run(`hat-${index}`, buyHatTx(yeti.id, index))}
+                onClick={() =>
+                  run(`hat-${index}`, buyHatTx(yeti.id, index)).then((result) => {
+                    if (result) toast(`Bought the ${HATS[index].name}. It is on your head.`, "good");
+                  })
+                }
                 busy={busy === `hat-${index}`}
                 disabled={busy !== null || view.hat === index || view.snow < hat.cost}
               >
