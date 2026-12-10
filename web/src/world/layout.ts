@@ -44,12 +44,12 @@ const place = (
 export const PLACES: Place[] = [
   place("well", "The Well", "Give SNOW to the town", 0, -3, 2.4, 1.15),
   place("post", "Flurry Post", "Neighbours and gifts", 11, -8, 1.9, 1.3),
-  place("academy", "Move Academy", "Study to level up", 0, -33, 5.6, 1.3),
-  place("lodge", "Validator Lodge", "Keep the night watch", 20, -22, 3.8, 1.3, 3),
-  place("cafe", "Lofi Cafe", "Pour snow cones", -31, -6, 4.8, 1.45, 1),
-  place("bazaar", "DeepBook Bazaar", "Run a market stall", 31, -6, 5, 1.45, 2),
-  place("market", "Ice Market", "Ice, snacks, clothes and boards", -30, 19, 3.9, 1.5),
-  place("wharf", "Walrus Wharf", "Haul storage crates", 24, 14, 4.6, 1.3, 0),
+  place("academy", "Move Academy", "Study to level up", 0, -54, 5.6, 1.3),
+  place("lodge", "Validator Lodge", "Keep the night watch", 32, -36, 3.8, 1.3, 3),
+  place("cafe", "Lofi Cafe", "Pour snow cones", -50, -10, 4.8, 1.45, 1),
+  place("bazaar", "DeepBook Bazaar", "Run a market stall", 50, -10, 5, 1.45, 2),
+  place("market", "Ice Market", "Ice, snacks, clothes and boards", -45, 32, 3.9, 1.5),
+  place("wharf", "Walrus Wharf", "Haul storage crates", 46, 26, 4.6, 1.3, 0),
 ];
 
 export const placeById = (id: PlaceId) => PLACES.find((place) => place.id === id)!;
@@ -76,7 +76,7 @@ export function doorstep(place: { x: number; z: number; radius: number }): { x: 
 }
 
 /** The frozen lake behind the wharf. */
-export const LAKE = { x: 37, z: 21, radius: 11 };
+export const LAKE = { x: 63, z: 34, radius: 13 };
 
 /** A repeatable pseudo-random number in [0, 1) for a given seed, so the town looks the same every visit. */
 export function seeded(seed: number): number {
@@ -105,7 +105,7 @@ export function fromCentre(bearing: number, distance: number): { x: number; z: n
 /** How far a point is from the town centre. */
 export const outFromCentre = (x: number, z: number) => Math.hypot(x - TOWN_CENTER.x, z - TOWN_CENTER.z);
 
-const FIRST_ROAD = 46;
+const FIRST_ROAD = 80;
 const RING_GAP = 22;
 /** How far outside its road a ring's dens stand. */
 export const HOUSE_SETBACK = 7;
@@ -130,8 +130,8 @@ export const roadRadius = (ring: number) => FIRST_ROAD + ring * RING_GAP;
  */
 export const SPOKES = [
   { bearing: 0, from: 9 },
-  { bearing: 2.16, from: 32 },
-  { bearing: -2.44, from: 32 },
+  { bearing: 2.16, from: 58 },
+  { bearing: -2.44, from: 58 },
 ] as const;
 
 /** The smaller angle between two bearings. */
