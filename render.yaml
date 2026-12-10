@@ -1,0 +1,20 @@
+# Render blueprint for the live relay: the small always-on server that lets players see each
+# other, invite each other and race together. The game itself is hosted on Vercel.
+#
+# In Render: New > Blueprint, pick this repo, Apply. Then set VITE_LIVE_URL on Vercel to
+#   wss://<the service's address>/live
+# and deploy the game again.
+services:
+  - type: web
+    name: yeti-life-relay
+    runtime: node
+    plan: free
+    rootDir: web
+    # tsx, which runs the relay, is a development dependency.
+    buildCommand: corepack enable && pnpm install --prod=false --frozen-lockfile
+    startCommand: pnpm live
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
