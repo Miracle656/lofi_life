@@ -93,6 +93,7 @@ import { CetusApp, TokenList, TradeApp } from "./defi";
 import { Button, Meter, Sheet, toast } from "./kit";
 import { Quests } from "./quests";
 import { whereIs } from "../world/chatter";
+import { BREAK_OUT, surf } from "../world/swell";
 import { HAULS } from "../world/haul";
 import { ALL_THREE_XP, DAILY, DAILY_XP, MISSIONS, STREAK_CAP, STREAK_SNOW, dayOf, type Doings } from "../game/quests";
 import {
@@ -219,6 +220,35 @@ function foundBy(key: string): string[] {
   } catch {
     return [];
   }
+}
+
+/** Out on the water: how long the wave under the board has been ridden, and the best there has been. */
+function SurfBanner({ onBoat }: { onBoat: () => void }) {
+  const [now, setNow] = useState({ afloat: false, seconds: 0, last: 0, best: 0 });
+  useEffect(() => {
+    const timer = window.setInterval(
+      () => setNow({ afloat: surf.afloat, seconds: surf.seconds, last: surf.last, best: surf.best }),
+      200,
+    );
+    return () => window.clearInterval(timer);
+  }, []);
+  if (!now.afloat) return null;
+  return (
+    <div className="hud hud-banner hud-haul banner banner-own" role="status">
+      {now.seconds > 0.4 ? (
+        <strong>Riding a wave: {now.seconds.toFixed(1)} s. </strong>
+      ) : (
+        <>
+          <strong>Surf Bay.</strong> Get in front of a wave, face the beach and push. Steer along it to stay on.{" "}
+        </>
+      )}
+      {now.last > 0 && now.seconds <= 0.4 && <>Last ride {now.last.toFixed(1)} s. </>}
+      {now.best > 0 && <>Best {now.best.toFixed(1)} s.</>}
+      <button type="button" className="banner-btn banner-btn-quiet" onClick={onBoat}>
+        Boat back to the Wharf
+      </button>
+    </div>
+  );
 }
 
 /** How high up the yeti is, shown once it has left the flat ground of the town. */
@@ -984,6 +1014,24 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
   const [instincts, setInstincts] = useInstincts(yeti.id);
   const mostHouses = houses.reduce((most, house) => Math.max(most, house.number + 1), 0);
   const land = useMemo(() => landFor(ringsFor(mostHouses + VACANT_SHOWN)), [mostHouses]);
+  /** The boat between the Wharf and the Break out in Surf Bay. */
+  const boatTo = (where: "break" | "wharf") => {
+    const { sea } = land;
+    const wharf = placeById("wharf");
+    const at =
+      where === "break"
+        ? { x: sea.x + sea.ax * BREAK_OUT, z: sea.z + sea.az * BREAK_OUT, heading: Math.atan2(-sea.ax, -sea.az) }
+        : { x: wharf.x - 6, z: wharf.z - 10, heading: 0 };
+    Object.assign(player, { ...at, target: null, goal: null, speed: 0 });
+    setRiding(where === "break");
+    setPanel(null);
+    toast(
+      where === "break"
+        ? "The boat drops you at the Break. Face the beach, push, and catch a wave."
+        : "Back at the Wharf.",
+      "good",
+    );
+  };
   /** What it is thinking, over its head for a few seconds. */
   const think = useCallback((text: string | null) => {
     setSpoken(text);
@@ -1519,6 +1567,8 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
         </div>
       )}
 
+      {scene === "town" && !away && <SurfBanner onBoat={() => boatTo("wharf")} />}
+
       {haul && !away && (
         <div className="hud hud-banner hud-haul banner banner-good" role="status">
           <strong>
@@ -1933,6 +1983,21 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
           ) : isSeatSpot(panel) ? null : isCounterSpot(panel) ? (
             <CounterPanel counter={counterById(panel)} said={keeperSaid?.counter === panel ? keeperSaid.text : null} ctx={ctx} kit={things} />
           ) : (
+            <>
+              {panel === "wharf" && (
+                <section className="boat">
+                  <h3>The boat to Surf Bay</h3>
+                  <p className="fine">
+                    It puts you down out at the Break, where the waves are biggest. You can also walk: the bay is east
+                    of town, past the last dens.
+                  </p>
+                  {things.board === 0 ? (
+                    <p className="fine">It takes a board to surf. The Ice Market sells them.</p>
+                  ) : (
+                    <Button onClick={() => boatTo("break")}>Take the boat out</Button>
+                  )}
+                </section>
+              )}
             <PlacePanel
               place={placeById(panel)}
               ctx={ctx}
@@ -1946,6 +2011,7 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
               onWork={startShift}
               onGift={setGiftTo}
             />
+            </>
           ))}
       </Sheet>
 

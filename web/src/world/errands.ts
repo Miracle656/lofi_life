@@ -194,7 +194,11 @@ export function nextErrand(from: Point, town: Whereabouts, random: () => number 
       0.08,
       () => {
         // A walk in the snow past the last dens, with a stop to look back at the town.
-        const at = fromCentre(random() * Math.PI * 2, land.flat + between(8, 55));
+        let at = fromCentre(random() * Math.PI * 2, land.flat + between(8, 55));
+        // Not into the sea.
+        for (let tries = 0; tries < 8 && land.depth(at.x, at.z) > -1.5; tries++) {
+          at = fromCentre(random() * Math.PI * 2, land.flat + between(8, 40));
+        }
         return {
           what: "hills",
           path: [at],

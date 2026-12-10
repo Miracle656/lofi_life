@@ -43,6 +43,13 @@ export const SUMMIT_TOP = 54;
 /** No tree grows higher up than this. */
 const TREE_LINE = 41;
 
+/** How high the sea lies. The town's flat ground is at nought, and the lowest dip in the hills is above this. */
+export const SEA_LEVEL = -2.2;
+/** The bay: the bearing from the town it lies on, how far past the settled land its middle is, and how wide it is. */
+const BAY_BEARING = 1.2;
+const BAY_OUT = 175;
+const BAY_RADIUS = 95;
+
 export type Solid = { x: number; z: number; radius: number };
 export type Peak = { x: number; z: number; height: number; base: number };
 export type Tree = Solid & { y: number; size: number };
@@ -102,6 +109,13 @@ export type Land = {
   climb: (x0: number, z0: number, x1: number, z1: number) => [number, number];
   /** Call `visit` with every tree, boulder and other solid thing within `reach` metres of a point. */
   near: (x: number, z: number, reach: number, visit: (solid: Solid) => void) => void;
+  /**
+   * The sea: a bay cut into the hills, open to the horizon. `x`, `z` is the middle of the bay,
+   * `ax`, `az` the way out to sea from there, and `level` how high the water lies when it is still.
+   */
+  sea: { x: number; z: number; ax: number; az: number; radius: number; level: number };
+  /** How deep the still water is at a point. Nought and below is dry land. */
+  depth: (x: number, z: number) => number;
   /** True on ice, which a board slides over. */
   icy: (x: number, z: number) => boolean;
   /** The sight whose ground a point is on, if it is on any. */
@@ -266,7 +280,22 @@ function build(rings: number): Land {
   const cells = (half * 2) / CELL;
   const across = cells + 1;
 
+  // ----- the bay, where the hills come down to the sea -----
+  const bay = fromCentre(BAY_BEARING, flat + BAY_OUT);
+  const seaward = { x: Math.sin(BAY_BEARING), z: Math.cos(BAY_BEARING) };
+  /**
+   * How far a point is from the water's edge as the bay is laid out: below nought it is in
+   * the bay, or out in the channel that runs from it to the open sea.
+   */
+  const ashore = (x: number, z: number) => {
+    const dx = x - bay.x;
+    const dz = z - bay.z;
+    const along = dx * seaward.x + dz * seaward.z;
+    return (along <= 0 ? far(dx, dz) : Math.abs(dx * seaward.z - dz * seaward.x)) - BAY_RADIUS;
+  };
+
   // ----- the mountains, which stand well back behind the rock -----
+  // None stands out to sea: the bay looks out between them to the horizon.
   const peaks: Peak[] = Array.from({ length: 24 }, (_, index) => {
     const angle = (index / 24) * Math.PI * 2 + seeded(index) * 0.22;
     const distance = flat + 360 + seeded(index + 70) * 70;
@@ -276,7 +305,7 @@ function build(rings: number): Land {
       height: 110 + seeded(index + 30) * 90,
       base: 30,
     };
-  });
+  }).filter((peak) => ashore(peak.x, peak.z) > 170);
 
   // ----- the shape of the snow, before anything is levelled for a sight -----
   const rolling = (x: number, z: number) => {
@@ -375,8 +404,12 @@ function build(rings: number): Land {
       if (dx * dx + dz * dz < span * span) y = sight.y + (y - sight.y) * smoothstep(sight.pad, span, far(dx, dz));
     }
     // The rock does not go up evenly: it has shelves and steps, where the snow can lie.
-    const into = wall(x, z) + 0.17 * Math.sin(x * 0.23 + 1.1) * Math.cos(z * 0.21 - 0.6);
-    return into > 0 ? y + CLIFF_RISE * smoothstep(0, 1, into) : y;
+    let into = wall(x, z) + 0.17 * Math.sin(x * 0.23 + 1.1) * Math.cos(z * 0.21 - 0.6);
+    // Round the bay there is no rock, and the snow comes down to a beach and on under the water.
+    const shore = ashore(x, z);
+    if (shore < 45) into = Math.min(into, (shore - 12) / 33);
+    if (into > 0) y += CLIFF_RISE * smoothstep(0, 1, into);
+    return shore < 30 ? y + (SEA_LEVEL - 6 - y) * smoothstep(34, -46, shore) : y;
   };
 
   // ----- the grid -----
@@ -562,6 +595,7 @@ function build(rings: number): Land {
     const z = TOWN_CENTER.z + Math.sin(angle) * out;
     if (out < flat && seeded(index + 77) > 0.42) continue;
     let blocked =
+      ashore(x, z) < 36 ||
       PLACES.some((place) => far(x - place.x, z - place.z) < place.radius + 6 || inFrontOf(place, x, z)) ||
       PIER.some((patch) => far(x - patch.x, z - patch.z) < patch.radius) ||
       far(x - LAKE.x, z - LAKE.z) < LAKE.radius + 3 ||
@@ -588,7 +622,7 @@ function build(rings: number): Land {
     const belt = 1 - smoothstep(flat + 8, flat + 58, out);
     const chance = Math.max(0.07, smoothstep(-0.25, 0.65, wood), belt * 0.85);
     if (seeded(index + 11000) > chance) continue;
-    if (wall(x, z) > 0.03 || keptClear(x, z, 0)) continue;
+    if (wall(x, z) > 0.03 || keptClear(x, z, 0) || ashore(x, z) < 36) continue;
     const y = onGrid(x, z);
     if (y > TREE_LINE - seeded(index + 13000) * 6 || steepness(x, z) > 0.58) continue;
     planted++;
@@ -608,7 +642,7 @@ function build(rings: number): Land {
     // Boulders lie thickest under the rock they fell from, and on steep ground.
     const under = smoothstep(-1.2, -0.1, wall(x, z));
     if (seeded(index + 23000) > Math.max(0.12, under, smoothstep(0.3, 0.55, steepness(x, z)))) continue;
-    if (wall(x, z) > 0.1 || keptClear(x, z, 2)) continue;
+    if (wall(x, z) > 0.1 || keptClear(x, z, 2) || ashore(x, z) < 30) continue;
     const size = 0.7 + seeded(index + 24000) ** 2 * 1.9;
     let crowded = false;
     for (const tree of trees) {
@@ -674,6 +708,8 @@ function build(rings: number): Land {
     grade,
     climb,
     near,
+    sea: { x: bay.x, z: bay.z, ax: seaward.x, az: seaward.z, radius: BAY_RADIUS, level: SEA_LEVEL },
+    depth: (x, z) => SEA_LEVEL - onGrid(x, z),
     icy: (x, z) => far(x - tarn.x, z - tarn.z) < tarn.radius || far(x - LAKE.x, z - LAKE.z) < LAKE.radius,
     sightAt: (x, z) => sights.find((sight) => far(x - sight.x, z - sight.z) < sight.pad + 1.5) ?? null,
     peaks,

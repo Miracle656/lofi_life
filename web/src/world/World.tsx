@@ -61,6 +61,8 @@ import { Houses, VACANT_SHOWN, type House } from "./Neighbourhood";
 import { fixtures, pieceSolids } from "./room";
 import { COUNTERS, SHOP_DOOR, SHOP_RADIUS, shopSolids } from "./shopLayout";
 import { ShopInterior, TownKeepers } from "./Shop";
+import { Sea } from "./Sea";
+import { seaTime, swell, trackSurf } from "./swell";
 import { HaulRun, type Haul } from "./haul";
 import { seatsOf } from "./seats";
 import { Arena, type BoutSetup } from "./Arena";
@@ -1014,14 +1016,29 @@ function PlayerYeti({
     // How the snow lies where it stands: how steeply it rises the way it faces, and to its left.
     const facingX = Math.sin(player.heading);
     const facingZ = Math.cos(player.heading);
-    player.grade = land ? land.grade(player.x, player.z, facingX, facingZ) : 0;
-    player.bank = land ? land.grade(player.x, player.z, facingZ, -facingX) : 0;
+    // Out in the bay the water is the ground, and it moves: a wave is a slope that travels.
+    const tide = seaTime();
+    const deep = land ? land.depth(player.x, player.z) : 0;
+    const afloat = deep > 0.5;
+    const surface = (x: number, z: number) => (land ? Math.max(land.height(x, z), swell(land, x, z, tide)) : 0);
+    if (afloat && land) {
+      player.grade = (surface(player.x + facingX * 0.9, player.z + facingZ * 0.9) - surface(player.x - facingX * 0.9, player.z - facingZ * 0.9)) / 1.8;
+      player.bank = (surface(player.x + facingZ * 0.9, player.z - facingX * 0.9) - surface(player.x - facingZ * 0.9, player.z + facingX * 0.9)) / 1.8;
+      // A yeti with a board gets on it as the water takes its weight.
+      if (!player.riding && player.board > 0 && !frozen) setRiding(true);
+    } else {
+      player.grade = land ? land.grade(player.x, player.z, facingX, facingZ) : 0;
+      player.bank = land ? land.grade(player.x, player.z, facingZ, -facingX) : 0;
+    }
+    trackSurf(afloat && player.riding, player.grade < -0.02 && player.speed > 6.5, player.speed, delta);
 
     let braking = false;
     if (player.riding) {
       const ride = rideOf(player.board);
       const grounded = player.air < SKIM;
-      const icy = land?.icy(player.x, player.z) ?? false;
+      const icy = !afloat && (land?.icy(player.x, player.z) ?? false);
+      // Flat water holds a board back; the face of a wave does not.
+      const drag = afloat ? (player.grade < -0.05 ? 0.72 : 0.3) : 1;
       // On a board the keys steer the board and not the yeti: forward, round to either side,
       // and stop. Sent somewhere by a click, it steers itself there.
       const sent = length > 0.001;
@@ -1047,7 +1064,7 @@ function PlayerYeti({
         const slope = THREE.MathUtils.clamp(player.grade, -0.7, 0.7);
         const best = Math.min(
           TOP_SPEED,
-          ride.top * (player.tucked ? 1.22 : 1) * (1 - slope * (slope < 0 ? 0.85 : 1.1)),
+          ride.top * drag * (player.tucked ? 1.22 : 1) * (1 - slope * (slope < 0 ? 0.85 : 1.1)),
         );
         // Left to itself it runs away down anything steep, and stays put on anything gentle.
         const runaway = frozen ? 0 : Math.min(best, Math.max(0, -slope - 0.1) * ride.top * 2.4);
@@ -1123,13 +1140,18 @@ function PlayerYeti({
       player.speed = player.moving ? player.speed + (wanted - player.speed) * (1 - Math.exp(-delta * 7)) : 0;
       if (player.moving) {
         const step = Math.max(player.speed, 0.6) * delta;
-        const [x, z] = advance(
+        let [x, z] = advance(
           player.x,
           player.z,
           player.x + (dx / length) * step,
           player.z + (dz / length) * step,
           here,
         );
+        // Without a board it wades in to its knees and no further.
+        if (land && player.board === 0 && land.depth(x, z) > 0.9 && land.depth(x, z) > land.depth(player.x, player.z)) {
+          x = player.x;
+          z = player.z;
+        }
         const blocked = Math.hypot(x - player.x, z - player.z) < step * 0.3;
         // A click can land somewhere unreachable, such as inside a building. Give up after a moment.
         if (player.target) {
@@ -1152,7 +1174,7 @@ function PlayerYeti({
     }
 
     // ----- up and down -----
-    const ground = land ? land.height(player.x, player.z) : 0;
+    const ground = land ? (afloat ? surface(player.x, player.z) : land.height(player.x, player.z)) : 0;
     const strode = Math.hypot(player.x - was.current.x, player.z - was.current.z);
     was.current.x = player.x;
     was.current.z = player.z;
@@ -2085,6 +2107,7 @@ export const World = memo(function World({
             <Roads rings={rings} />
             <Lake />
             <Forest land={land} />
+            <Sea land={land} />
             <Wilds
               land={land}
               found={found}
