@@ -54,7 +54,7 @@ export function GearPicture({ info, size = 64 }: { info: GearInfo; size?: number
 }
 
 /** What having a thing on is called: clothes are worn, a board is carried. */
-const onWord = (info: GearInfo) => (info.slot === BOARD ? "Carrying" : "Wearing");
+const onWord = (info: GearInfo) => (info.slot === BOARD ? "✓ Yours, and with you" : "✓ Wearing it");
 const putOnWord = (info: GearInfo) => (info.slot === BOARD ? "Carry it" : "Put it on");
 const takeOffWord = (info: GearInfo) => (info.slot === BOARD ? "Leave it behind" : "Take it off");
 
@@ -68,7 +68,14 @@ function StallItem({ info, ctx, kit }: { info: GearInfo; ctx: Ctx; kit: Kit }) {
 
   async function buy() {
     const result = await run(label, buyGearTx(yeti.id, info.kind));
-    if (result) toast(`The ${info.name} is yours, and is on chain with your yeti`, "good");
+    if (result) {
+      toast(
+        info.slot === BOARD
+          ? `The ${info.name} is yours. Go outside and press B to ride it.`
+          : `The ${info.name} is yours, and your yeti has it on.`,
+        "good",
+      );
+    }
   }
 
   return (
@@ -76,6 +83,7 @@ function StallItem({ info, ctx, kit }: { info: GearInfo; ctx: Ctx; kit: Kit }) {
       <GearPicture info={info} />
       <strong>{info.name}</strong>
       <p className="fine">{info.blurb}</p>
+      {on && info.slot === BOARD && <p className="fine">Press B outside to ride it.</p>}
       {held ? (
         <Button
           size="sm"
