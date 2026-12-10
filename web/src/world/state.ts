@@ -45,6 +45,8 @@ export const player = {
   board: 0,
   /** True while it is riding that board, which it only does out of doors. */
   riding: false,
+  /** True while it has a load in its arms, on a shift. */
+  carrying: false,
   /** On the board: how hard it is turning, from -1 to 1. Turning to its left is positive. */
   carve: 0,
   /**

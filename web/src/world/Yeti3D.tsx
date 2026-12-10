@@ -96,6 +96,8 @@ type Props = {
    * sitting or riding its board.
    */
   phone?: () => boolean;
+  /** Read every frame: whether it is carrying something in both arms, held out in front of its chest. */
+  carry?: () => boolean;
 };
 
 /** One part of the body, with its ink outline drawn behind it. */
@@ -132,6 +134,7 @@ export function Yeti3D({
   rest,
   fight,
   phone,
+  carry,
   wear,
 }: Props) {
   const parts = yetiParts(detail);
@@ -165,8 +168,10 @@ export function Yeti3D({
   const breath = useRef(Math.random() * 10);
   const untilBlink = useRef(1 + Math.random() * 4);
   // The frame loop outlives renders, so it reads the latest values through a ref.
-  const latest = useRef({ open: eyesOpen, shut: eyesShut, stride, ride, rest, fight, phone });
-  latest.current = { open: eyesOpen, shut: eyesShut, stride, ride, rest, fight, phone };
+  const latest = useRef({ open: eyesOpen, shut: eyesShut, stride, ride, rest, fight, phone, carry });
+  latest.current = { open: eyesOpen, shut: eyesShut, stride, ride, rest, fight, phone, carry };
+  /** How far its arms are up round a load, from 0 to 1, eased like the phone. */
+  const carrying = useRef(0);
   /** How far its phone is out, from 0 to 1, eased so that the arm comes up and goes down again. */
   const phoneOut = useRef(0);
   const handset = useRef<Group>(null);
@@ -244,6 +249,19 @@ export function Yeti3D({
     phoneOut.current += ((latest.current.phone?.() ? 1 : 0) - phoneOut.current) * (1 - Math.exp(-delta * 9));
     const held = fighting ? 0 : phoneOut.current * phoneOut.current * (3 - 2 * phoneOut.current);
     if (held > 0.01) phonePose(now, held, breath.current, hold.current, riding ? mounted.current : 0);
+
+    // Carrying a load, both arms come up and forward to hold it, and it leans back a little
+    // against the weight. The legs go on doing whatever they were doing.
+    carrying.current += ((latest.current.carry?.() ? 1 : 0) - carrying.current) * (1 - Math.exp(-delta * 8));
+    const laden = carrying.current;
+    if (laden > 0.01) {
+      for (const arm of now.arms) {
+        arm.shoulder += (CARRY.shoulder - arm.shoulder) * laden;
+        arm.elbow += (CARRY.elbow - arm.elbow) * laden;
+        arm.splay += (CARRY.splay - arm.splay) * laden;
+      }
+      now.lean -= 0.07 * laden;
+    }
 
     // Standing still, the yeti breathes: the chest lifts a little and the head tips slowly.
     breath.current += delta;
@@ -414,6 +432,9 @@ export function Yeti3D({
     </group>
   );
 }
+
+/** How the arms are held round a load: upper arms forward, forearms level, hands a little in. */
+const CARRY = { shoulder: -0.62, elbow: 0.95, splay: 0.1 };
 
 /** How wide, tall and thick a yeti's phone is. It is a big phone: it has big hands. */
 const PHONE = { wide: 0.4, tall: 0.7, thick: 0.06 } as const;

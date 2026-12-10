@@ -6,7 +6,7 @@
  * last load is down the shift is done, and only then is it worked on chain and paid.
  */
 import { useFrame } from "@react-three/fiber";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { beside } from "./benches";
 import { Ball, Box, Cyl, DARK_WOOD, ICE } from "./buildings";
@@ -49,6 +49,10 @@ export const HAULS: Haul[] = RUNS.map((run) => ({
   to: spot(run.to),
   loads: LOADS_A_SHIFT,
 }));
+
+/** Where a load sits in the yeti's arms: this far in front of it, and this high. */
+const HELD_OUT = 0.8;
+const HELD_UP = 1.74;
 
 /** How close the yeti has to come to pick a load up or put it down. */
 const REACH = 2.6;
@@ -129,15 +133,18 @@ export function HaulRun({
   latest.current = { carrying, onReach, haul };
   // Reaching a spot is told once: not again until the yeti has turned round for the other one.
   const told = useRef<boolean | null>(null);
+  useEffect(() => () => void (player.carrying = false), []);
   useFrame(() => {
     const now = latest.current;
+    player.carrying = now.carrying && !player.riding && !player.rest;
     const target = now.carrying ? now.haul.to : now.haul.from;
     if (told.current !== now.carrying && Math.hypot(player.x - target.x, player.z - target.z) < REACH && !player.riding) {
       told.current = now.carrying;
       now.onReach();
     }
     if (held.current) {
-      held.current.position.set(player.x + Math.sin(player.heading) * 0.62, 1.42, player.z + Math.cos(player.heading) * 0.62);
+      held.current.visible = player.carrying;
+      held.current.position.set(player.x + Math.sin(player.heading) * HELD_OUT, HELD_UP, player.z + Math.cos(player.heading) * HELD_OUT);
       held.current.rotation.y = player.heading;
     }
   });
