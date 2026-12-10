@@ -503,6 +503,24 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
   useEffect(() => {
     player.board = things.board;
   }, [things.board]);
+  /**
+   * Who lives in this town, counted from the chain: every yeti with a den here, and those that
+   * did something on chain in the last day. With the live relay on, also who is in the game now.
+   */
+  const today = Math.floor(now / 60_000);
+  const census = useMemo(() => {
+    const all = neighbours.data ?? [];
+    const since = today * 60_000 - 24 * 60 * 60_000;
+    return {
+      living: Math.max(all.length, 1),
+      today: Math.max(
+        all.filter((other) => other.id === yeti.id || Math.max(other.journal.sinceMs, other.chillAtMs, other.bornMs) > since).length,
+        1,
+      ),
+      here: 1 + all.filter((other) => other.id !== yeti.id && live.peers.has(other.id)).length,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [neighbours.data, yeti.id, today, liveNow]);
   // Only so many yetis are drawn walking about, and those whose players are here come first.
   const residents = useMemo(
     () =>
@@ -1253,6 +1271,17 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
             {town.name}
             <span className="chip-sub">{town.pace}</span>
           </button>
+          <span
+            className="chip"
+            title={`${census.living} yetis have a den in ${town.name}. ${census.today} of them did something on chain in the last 24 hours.${
+              live.status === "on" ? ` ${census.here} are in the game right now.` : ""
+            }`}
+          >
+            {census.living} {census.living === 1 ? "yeti lives" : "yetis live"} here
+            <span className="chip-sub">
+              {census.today} active today{live.status === "on" ? ` · ${census.here} here now` : ""}
+            </span>
+          </span>
           <button
             type="button"
             className="chip chip-btn"
