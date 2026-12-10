@@ -80,6 +80,73 @@ const HomesteadFieldBcs = bcs.struct("Field", {
   }),
 });
 
+/** A yeti's quest `Log`: its day streak, and which quests and missions it has been paid for. */
+const QuestLogFieldBcs = bcs.struct("Field", {
+  id: bcs.Address,
+  name: bcs.struct("LogKey", { dummy_field: bcs.bool() }),
+  value: bcs.struct("Log", {
+    day: bcs.u64(),
+    streak: bcs.u64(),
+    best_streak: bcs.u64(),
+    days: bcs.u64(),
+    at_dawn: bcs.struct("Counts", {
+      shifts: bcs.u64(),
+      greetings: bcs.u64(),
+      visits: bcs.u64(),
+      races: bcs.u64(),
+      well: bcs.u64(),
+      gifts: bcs.u64(),
+    }),
+    done: bcs.u8(),
+    missions: bcs.u64(),
+  }),
+});
+
+export type QuestLog = {
+  /** The last day the yeti began, as days since 1970. */
+  day: number;
+  streak: number;
+  bestStreak: number;
+  days: number;
+  /** What the chain had counted when that day began. */
+  atDawn: { shifts: number; greetings: number; visits: number; races: number; well: number; gifts: number };
+  /** Which of that day's quests are paid for, one bit for each kind. */
+  done: number;
+  /** Which missions are paid for, one bit each. */
+  missions: number;
+};
+
+export const NO_QUEST_LOG: QuestLog = {
+  day: 0,
+  streak: 0,
+  bestStreak: 0,
+  days: 0,
+  atDawn: { shifts: 0, greetings: 0, visits: 0, races: 0, well: 0, gifts: 0 },
+  done: 0,
+  missions: 0,
+};
+
+export function parseQuestLog(content: Uint8Array): QuestLog {
+  const { value } = QuestLogFieldBcs.parse(content);
+  const dawn = value.at_dawn;
+  return {
+    day: Number(value.day),
+    streak: Number(value.streak),
+    bestStreak: Number(value.best_streak),
+    days: Number(value.days),
+    atDawn: {
+      shifts: Number(dawn.shifts),
+      greetings: Number(dawn.greetings),
+      visits: Number(dawn.visits),
+      races: Number(dawn.races),
+      well: Number(dawn.well),
+      gifts: Number(dawn.gifts),
+    },
+    done: value.done,
+    missions: Number(value.missions),
+  };
+}
+
 /** A yeti's `Journal`, which is a dynamic field too. */
 const JournalFieldBcs = bcs.struct("Field", {
   id: bcs.Address,

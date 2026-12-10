@@ -1098,6 +1098,11 @@ public fun gifted(yeti: &Yeti): u64 { yeti.gifted }
 
 public fun well_donated(yeti: &Yeti): u64 { yeti.well_donated }
 
+public fun gifts_sent(yeti: &Yeti): u64 { yeti.gifts_sent }
+
+/// When the yeti last had a snow cone. Zero if it never has.
+public fun last_snack_ms(yeti: &Yeti): u64 { yeti.last_snack_ms }
+
 /// Ice this yeti's den will burn at the next Thaw.
 public fun ice_needed(yeti: &Yeti): u64 { ice_need(yeti.den, yeti.origin) }
 
@@ -1167,6 +1172,13 @@ public(package) fun use_chill(yeti: &mut Yeti, amount: u64) {
 /// Take SNOW from a yeti that has enough of it, for something another module sells.
 public(package) fun pay(yeti: &mut Yeti, amount: u64) {
     spend(yeti, amount);
+}
+
+/// Give a yeti experience and SNOW it has earned in another module, such as for a quest.
+public(package) fun reward(yeti: &mut Yeti, xp: u64, snow: u64) {
+    yeti.xp = yeti.xp + xp;
+    yeti.snow = yeti.snow + snow;
+    yeti.earned = yeti.earned + snow;
 }
 
 /// Other modules keep what they know about a yeti as dynamic fields on it.

@@ -100,6 +100,31 @@ export function buildTx(yetiId: string, addons: number): Transaction {
   return tx;
 }
 
+// ---------- quests: the day streak, the daily quests and the missions ----------
+
+const quests = (fn: string) => `${PACKAGE_ID}::quests::${fn}`;
+
+/** Begin the day: count it toward the streak, and note where the yeti's counts stand. */
+export function beginDayTx(yetiId: string): Transaction {
+  const tx = new Transaction();
+  tx.moveCall({ target: quests("begin_day"), arguments: [tx.object(yetiId)] });
+  return tx;
+}
+
+/** Be paid for one of today's quests. The chain checks that it is done. */
+export function claimDailyTx(yetiId: string, quest: number): Transaction {
+  const tx = new Transaction();
+  tx.moveCall({ target: quests("claim_daily"), arguments: [tx.object(yetiId), tx.pure.u8(quest)] });
+  return tx;
+}
+
+/** Be paid for a mission. The chain checks that it is done. */
+export function claimMissionTx(yetiId: string, mission: number): Transaction {
+  const tx = new Transaction();
+  tx.moveCall({ target: quests("claim_mission"), arguments: [tx.object(yetiId), tx.pure.u8(mission)] });
+  return tx;
+}
+
 // ---------- the journal: where a yeti goes, whom it meets, and its races ----------
 
 const journal = (fn: string) => `${PACKAGE_ID}::journal::${fn}`;

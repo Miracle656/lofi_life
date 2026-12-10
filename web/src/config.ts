@@ -9,9 +9,21 @@ export const GRAPHQL_URL = "https://graphql.testnet.sui.io/graphql";
  * address of the version that first defined it, whatever is published afterwards.
  */
 
-/** Where the game's functions are called: the newest version, which is version 5. */
+/** Where the game's functions are called: the newest version, which is version 6. */
 export const PACKAGE_ID =
+  "0xd311b3a048b34a32d45d001e2cafb22dc3ea1c9bb88aa4b1787639b003ef24be";
+/**
+ * The version before. A game tab left open across an upgrade still calls it until it is
+ * reloaded, and those calls are still paid for.
+ */
+export const PREVIOUS_PACKAGE_ID =
   "0x1c1f4eb4b8090691b190953c664461ef1ea0c7f6783458c4dae2d6cd50e99f6a";
+/**
+ * Version 6, which added quests: the day streak, the daily quests and the missions. A yeti's
+ * quest `Log` and its events are named by this.
+ */
+export const QUESTS_PACKAGE_ID =
+  "0xd311b3a048b34a32d45d001e2cafb22dc3ea1c9bb88aa4b1787639b003ef24be";
 /** Version 1. `Yeti`, `Town`, `Gift` and the events of everyday moves are named by this. */
 export const ORIGINAL_PACKAGE_ID =
   "0x878d539745cc96d9611f8ceee46adc95f13b800c62d36702679355b2f6f5d4d2";

@@ -16,7 +16,7 @@
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Transaction } from "@mysten/sui/transactions";
 import { fromBase64, normalizeSuiAddress } from "@mysten/sui/utils";
-import { MODULE, PACKAGE_ID } from "../src/config";
+import { MODULE, PACKAGE_ID, PREVIOUS_PACKAGE_ID } from "../src/config";
 
 /**
  * The moves the sponsor pays for, by module. The market is not here: trading moves the
@@ -46,6 +46,7 @@ const SPONSORED: Record<string, Set<string>> = {
   // `give` puts a thing from the owner's wallet into a yeti's keeping. It moves no coins,
   // so it is paid for like any other move, though the wallet has to sign it.
   gear: new Set(["buy", "wear", "take_off", "send_home", "hand_over", "give"]),
+  quests: new Set(["begin_day", "claim_daily", "claim_mission"]),
 };
 
 /** 0.05 SUI. A normal move costs about 0.001 SUI on testnet, creating a yeti about 0.005. */
@@ -112,12 +113,12 @@ export function rejectReason(bytes: Uint8Array, sponsorAddress: string): string 
   if (commands.length === 0 || commands.length > MAX_COMMANDS) {
     return "Unexpected number of commands";
   }
-  const gamePackage = normalizeSuiAddress(PACKAGE_ID);
+  const gamePackages = [PACKAGE_ID, PREVIOUS_PACKAGE_ID].map((id) => normalizeSuiAddress(id));
   for (const command of commands) {
     const call = command.MoveCall;
     if (!call) return "Only calls to the game are sponsored";
     const sponsored = SPONSORED[call.module];
-    if (normalizeSuiAddress(call.package) !== gamePackage || !sponsored) {
+    if (!gamePackages.includes(normalizeSuiAddress(call.package)) || !sponsored) {
       return "Only calls to the game are sponsored";
     }
     if (!sponsored.has(call.function)) {

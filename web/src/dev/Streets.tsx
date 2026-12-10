@@ -13,6 +13,9 @@
  * resident is and how far from the middle of town.
  */
 import { useEffect, useMemo, useState } from "react";
+import { NO_JOURNAL, NO_QUEST_LOG } from "../chain/types";
+import { dayOf, todays, type Doings } from "../game/quests";
+import { Quests } from "../ui/quests";
 import type { Resident } from "../chain/types";
 import { fetchNeighbours } from "../chain/queries";
 import { TOWNS } from "../config";
@@ -42,6 +45,15 @@ const ME = {
 
 /** With `shop` in the address, the inside of the Ice Market is shown, with one of its keepers speaking. */
 const SHOP = { saying: { counter: "counter:ice", text: "The Thaw waits for nobody. How many blocks?" } };
+
+/** With `quests` in the address, the quest tracker is shown as it would be part-way through a day. */
+const QUEST_DAY = dayOf(Date.now());
+const DOINGS: Doings = {
+  yeti: { shifts: 4, wellDonated: 0, giftsSent: 0, lastSnackMs: Date.now(), ice: 3, den: 1, origin: 1, hat: 0 } as Doings["yeti"],
+  journal: { ...NO_JOURNAL, greetings: 1, visits: 1 },
+  log: { ...NO_QUEST_LOG, day: QUEST_DAY, streak: 3, bestStreak: 3, days: 3, atDawn: { shifts: 3, greetings: 0, visits: 0, races: 0, well: 0, gifts: 0 }, done: 1 << todays(QUEST_DAY)[0], missions: 1 },
+  day: QUEST_DAY,
+};
 
 export default function Streets() {
   const [residents, setResidents] = useState<Resident[]>([]);
@@ -87,6 +99,11 @@ export default function Streets() {
   const shown = useMemo(() => residents.slice(0, Number(params.get("most")) || 18), [residents]);
   return (
     <div style={{ position: "fixed", inset: 0 }}>
+      {params.has("quests") && (
+        <section className="hud hud-me">
+          <Quests doings={DOINGS} busy={null} onCollectDaily={() => {}} onCollectMission={() => {}} onGo={() => {}} />
+        </section>
+      )}
       {params.has("shop") ? (
         <World mode="play" scene="home" shop={SHOP} me={ME} houses={houses} residents={[]} />
       ) : (

@@ -6,6 +6,7 @@ import {
   GEAR_PACKAGE_ID,
   HOMESTEAD_PACKAGE_ID,
   JOURNAL_PACKAGE_ID,
+  QUESTS_PACKAGE_ID,
   MODULE,
   ORIGINAL_PACKAGE_ID,
 } from "../config";
@@ -13,12 +14,14 @@ import { NO_HOMESTEAD, type Homestead } from "../game/furnishings";
 import { client, historyClient } from "./client";
 import {
   NO_JOURNAL,
+  NO_QUEST_LOG,
   NO_KIT,
   NO_KOMBAT,
   parseGear,
   parseGift,
   parseHomestead,
   parseJournal,
+  parseQuestLog,
   parseKit,
   parseKombat,
   parseRoom,
@@ -26,6 +29,7 @@ import {
   parseYeti,
   type Gift,
   type Journal,
+  type QuestLog,
   type Kit,
   type Kombat,
   type RaceRoom,
@@ -57,6 +61,22 @@ export function homesteadIdFor(yetiId: string): string {
 /** Where a yeti's journal is stored: another dynamic field, under its own fixed name. */
 export function journalIdFor(yetiId: string): string {
   return deriveDynamicFieldID(yetiId, `${JOURNAL_PACKAGE_ID}::journal::JournalKey`, new Uint8Array([0]));
+}
+
+/** Where a yeti's quest log is stored: one more dynamic field. */
+export function questLogIdFor(yetiId: string): string {
+  return deriveDynamicFieldID(yetiId, `${QUESTS_PACKAGE_ID}::quests::LogKey`, new Uint8Array([0]));
+}
+
+/** A yeti's day streak and what it has been paid for. A yeti that has never begun a day has no log yet. */
+export async function fetchQuestLog(yetiId: string): Promise<QuestLog> {
+  try {
+    const { object } = await client.getObject({ objectId: questLogIdFor(yetiId), include: { content: true } });
+    return parseQuestLog(object.content);
+  } catch (error) {
+    if (isMissing(error)) return NO_QUEST_LOG;
+    throw error;
+  }
 }
 
 /** Where a yeti's kit is stored: what it has with it and has on. One more dynamic field. */

@@ -3129,3 +3129,136 @@ img.phone-icon {
 .banner-btn:hover {
   background: #ffffff;
 }
+
+/* ---------- quests, on the yeti's card ---------- */
+
+.quests {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--card-border);
+}
+
+.quests-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 2px 0;
+  background: none;
+  border: 0;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.quests-head strong {
+  font-size: 0.92rem;
+}
+
+.quests-head span {
+  flex: 1;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.quests-head i {
+  font-style: normal;
+  color: var(--muted);
+}
+
+.quest-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quest {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid transparent;
+}
+
+.quest-done {
+  border-color: var(--mint);
+}
+
+.quest-paid {
+  opacity: 0.55;
+}
+
+.quest-tick {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid var(--card-border);
+  font-size: 0.66rem;
+  line-height: 13px;
+  text-align: center;
+  color: var(--mint);
+}
+
+.quest-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.quest-text strong {
+  font-size: 0.84rem;
+}
+
+.quest-text span {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.quest-side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.quest-side em {
+  font-style: normal;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.quest-go {
+  min-height: 0;
+  padding: 3px 9px;
+  font-size: 0.7rem;
+}
+
+.quests-note {
+  margin: 6px 0 0;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.quests-more {
+  margin-top: 8px;
+  width: 100%;
+  justify-content: space-between;
+  font-size: 0.8rem;
+}
+
+.quests-more b {
+  color: var(--mint);
+  font-weight: 600;
+}
+
+.quest-list-long .quest {
+  padding: 10px 12px;
+}

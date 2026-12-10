@@ -6,6 +6,7 @@ import {
   fetchGifts,
   fetchHomestead,
   fetchJournal,
+  fetchQuestLog,
   fetchKit,
   fetchKombat,
   fetchNeighbours,
@@ -93,6 +94,15 @@ export function useJournal(yetiId: string) {
   });
 }
 
+/** A yeti's day streak, and which quests and missions it has been paid for. */
+export function useQuestLog(yetiId: string) {
+  return useQuery({
+    queryKey: ["quests", yetiId],
+    queryFn: () => fetchQuestLog(yetiId),
+    refetchInterval: 60_000,
+  });
+}
+
 /**
  * Send a move in the background. It is for the small things a yeti does all the time, such
  * as turning up somewhere or stopping for a chat: they go on chain like every other move,
@@ -107,6 +117,7 @@ export function useQuietMoves(playKey: Signer): (tx: Transaction, memorable?: bo
           // Turning up somewhere is not worth remembering; stopping to greet someone is.
           if (memorable) witness(result.digest);
           void queryClient.invalidateQueries({ queryKey: ["journal"] });
+          void queryClient.invalidateQueries({ queryKey: ["quests"] });
         },
         (error) => console.warn("A background move did not go through", error),
       );
@@ -239,6 +250,7 @@ export function useMoves(playKey: Signer): { busy: string | null; run: RunMove }
           queryClient.invalidateQueries({ queryKey: ["yeti"] }),
           queryClient.invalidateQueries({ queryKey: ["homestead"] }),
           queryClient.invalidateQueries({ queryKey: ["journal"] }),
+          queryClient.invalidateQueries({ queryKey: ["quests"] }),
           queryClient.invalidateQueries({ queryKey: ["kombat"] }),
           queryClient.invalidateQueries({ queryKey: ["kit"] }),
           queryClient.invalidateQueries({ queryKey: ["room"] }),

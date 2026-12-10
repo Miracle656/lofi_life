@@ -122,7 +122,9 @@ export function benchSeats(rings: number): Seat[] {
 function beside(id: PlaceId, x: number, z: number): { x: number; z: number } {
   const place = placeById(id);
   const turn = facing(place);
-  return { x: place.x + x * Math.cos(turn) + z * Math.sin(turn), z: place.z - x * Math.sin(turn) + z * Math.cos(turn) };
+  // The place is built bigger than its model, and what stands beside it is that much further out.
+  const [across, out] = [x * place.scale, z * place.scale];
+  return { x: place.x + across * Math.cos(turn) + out * Math.sin(turn), z: place.z - across * Math.sin(turn) + out * Math.cos(turn) };
 }
 
 /** The crate and the ice that can be sat on, where they stand and how high they are. See buildings.tsx. */
@@ -141,7 +143,7 @@ const perches: Seat[] = PERCHES.map((perch, index) => {
     kind: "perch",
     ...at,
     heading: facing(placeById(perch.place)),
-    height: perch.height,
+    height: perch.height * placeById(perch.place).scale,
     stand: beside(perch.place, perch.x, perch.z + STAND_OFF + 0.2),
   };
 });
@@ -199,6 +201,13 @@ const CLUTTER: [PlaceId, number, number, number][] = [
   ["market", 3.35, 2.45, 0.85],
   ["market", -3.45, 2.4, 0.8],
   ["market", 1.6, 2.7, 0.25],
+  // the sled of ice in front of it
+  ["market", 1.9, 5.2, 0.8],
+  // the posts of the bazaar's gateway, and of the cafe's string of flags
+  ["bazaar", -5.3, 3.4, 0.2],
+  ["bazaar", 5.3, 3.4, 0.2],
+  ["cafe", -3.7, 4.6, 0.15],
+  ["cafe", 3.7, 4.6, 0.15],
   // the cafe's tables
   ["cafe", -2.8, 4.4, 0.75],
   ["cafe", 2.8, 4.4, 0.75],
@@ -216,7 +225,7 @@ export function streetSolids(rings: number): { x: number; z: number; radius: num
       ...benchSeats(rings).map((seat) => ({ x: seat.x, z: seat.z, radius: 0.55 })),
       ...lampSpots(rings).map((lamp) => ({ ...lamp, radius: 0.2 })),
       ...SNOWMEN.map((snowman) => ({ ...snowman, radius: 0.75 })),
-      ...CLUTTER.map(([place, x, z, radius]) => ({ ...beside(place, x, z), radius })),
+      ...CLUTTER.map(([place, x, z, radius]) => ({ ...beside(place, x, z), radius: radius * placeById(place).scale })),
     ];
     solidsKnown.set(rings, solids);
   }

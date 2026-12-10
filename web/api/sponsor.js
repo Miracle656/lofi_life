@@ -9185,7 +9185,8 @@ var Transaction = class Transaction2 {
 };
 
 // src/config.ts
-var PACKAGE_ID = "0x1c1f4eb4b8090691b190953c664461ef1ea0c7f6783458c4dae2d6cd50e99f6a";
+var PACKAGE_ID = "0xd311b3a048b34a32d45d001e2cafb22dc3ea1c9bb88aa4b1787639b003ef24be";
+var PREVIOUS_PACKAGE_ID = "0x1c1f4eb4b8090691b190953c664461ef1ea0c7f6783458c4dae2d6cd50e99f6a";
 var MODULE = "game";
 
 // server/sponsor.ts
@@ -9212,7 +9213,8 @@ var SPONSORED = {
   kombat: /* @__PURE__ */ new Set(["start_bout", "finish_bout"]),
   // `give` puts a thing from the owner's wallet into a yeti's keeping. It moves no coins,
   // so it is paid for like any other move, though the wallet has to sign it.
-  gear: /* @__PURE__ */ new Set(["buy", "wear", "take_off", "send_home", "hand_over", "give"])
+  gear: /* @__PURE__ */ new Set(["buy", "wear", "take_off", "send_home", "hand_over", "give"]),
+  quests: /* @__PURE__ */ new Set(["begin_day", "claim_daily", "claim_mission"])
 };
 var MAX_GAS_BUDGET = 50000000n;
 var MAX_GAS_PRICE = 10000n;
@@ -9267,12 +9269,12 @@ function rejectReason(bytes, sponsorAddress) {
   if (commands.length === 0 || commands.length > MAX_COMMANDS) {
     return "Unexpected number of commands";
   }
-  const gamePackage = normalizeSuiAddress(PACKAGE_ID);
+  const gamePackages = [PACKAGE_ID, PREVIOUS_PACKAGE_ID].map((id) => normalizeSuiAddress(id));
   for (const command of commands) {
     const call = command.MoveCall;
     if (!call) return "Only calls to the game are sponsored";
     const sponsored = SPONSORED[call.module];
-    if (normalizeSuiAddress(call.package) !== gamePackage || !sponsored) {
+    if (!gamePackages.includes(normalizeSuiAddress(call.package)) || !sponsored) {
       return "Only calls to the game are sponsored";
     }
     if (!sponsored.has(call.function)) {

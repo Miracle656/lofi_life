@@ -41576,7 +41576,7 @@ init_grpc();
 var NETWORK = "testnet";
 var GRPC_URL = "https://fullnode.testnet.sui.io:443";
 var GRAPHQL_URL = "https://graphql.testnet.sui.io/graphql";
-var PACKAGE_ID = "0x1c1f4eb4b8090691b190953c664461ef1ea0c7f6783458c4dae2d6cd50e99f6a";
+var PACKAGE_ID = "0xd311b3a048b34a32d45d001e2cafb22dc3ea1c9bb88aa4b1787639b003ef24be";
 var ORIGINAL_PACKAGE_ID = "0x878d539745cc96d9611f8ceee46adc95f13b800c62d36702679355b2f6f5d4d2";
 var HOMESTEAD_PACKAGE_ID = "0xdeb255ffdb7919c2aa22a81c429fff57047042679ed18ec3ec75840ce1f24ca9";
 var JOURNAL_PACKAGE_ID = "0x2abe18c71e70dd9aa3955faa975a4622ce9d812a03ecfb98075ea9f7e0359c8b";
@@ -41674,6 +41674,26 @@ var HomesteadFieldBcs = suiBcs.struct("Field", {
     placed: suiBcs.vector(suiBcs.struct("Placed", { kind: suiBcs.u8(), x: suiBcs.u8(), z: suiBcs.u8(), turn: suiBcs.u8() })),
     addons_owned: suiBcs.u32(),
     addons_shown: suiBcs.u32()
+  })
+});
+var QuestLogFieldBcs = suiBcs.struct("Field", {
+  id: suiBcs.Address,
+  name: suiBcs.struct("LogKey", { dummy_field: suiBcs.bool() }),
+  value: suiBcs.struct("Log", {
+    day: suiBcs.u64(),
+    streak: suiBcs.u64(),
+    best_streak: suiBcs.u64(),
+    days: suiBcs.u64(),
+    at_dawn: suiBcs.struct("Counts", {
+      shifts: suiBcs.u64(),
+      greetings: suiBcs.u64(),
+      visits: suiBcs.u64(),
+      races: suiBcs.u64(),
+      well: suiBcs.u64(),
+      gifts: suiBcs.u64()
+    }),
+    done: suiBcs.u8(),
+    missions: suiBcs.u64()
   })
 });
 var JournalFieldBcs = suiBcs.struct("Field", {

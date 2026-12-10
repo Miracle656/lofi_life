@@ -3,11 +3,14 @@
  * place you walk into, a phone for everything else, and a chat when you stop a yeti.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { NO_KIT, type Resident, type Town, type Yeti } from "../chain/types";
+import { NO_JOURNAL, NO_KIT, NO_QUEST_LOG, type Resident, type Town, type Yeti } from "../chain/types";
 import { formatSui } from "../chain/sui";
 import {
   arriveTx,
+  beginDayTx,
   buildTx,
+  claimDailyTx,
+  claimMissionTx,
   finishBoutTx,
   finishRaceTx,
   finishRoomTx,
@@ -41,6 +44,7 @@ import {
   useGifts,
   useHomestead,
   useJournal,
+  useQuestLog,
   useKit,
   useKombat,
   useNeighbours,
@@ -87,6 +91,8 @@ import { ThingsApp } from "./gear";
 import { InstinctsApp, MemoriesApp, instinctsInWords, useAutopilot, useInstincts } from "./mind";
 import { CetusApp, TokenList, TradeApp } from "./defi";
 import { Button, Meter, Sheet, toast } from "./kit";
+import { Quests } from "./quests";
+import { ALL_THREE_XP, DAILY, DAILY_XP, MISSIONS, STREAK_CAP, STREAK_SNOW, dayOf, type Doings } from "../game/quests";
 import {
   Account,
   GiftForm,
@@ -289,6 +295,7 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
   const neighbours = useNeighbours(town.id, true);
   const homestead = useHomestead(yeti.id);
   const journal = useJournal(yeti.id);
+  const questLog = useQuestLog(yeti.id);
   const fights = useKombat(yeti.id);
   /** What the yeti has with it and has on: scarves, jackets and boards, each an object on chain. */
   const kit = useKit(yeti.id);
@@ -329,6 +336,48 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
   );
   const mine = homestead.data ?? NO_HOMESTEAD;
   const ctx: Ctx = { yeti, view, now, level, run, busy };
+
+  // ---------- quests ----------
+  const questDay = dayOf(now);
+  const doings = useMemo<Doings>(
+    () => ({ yeti, journal: journal.data ?? NO_JOURNAL, log: questLog.data ?? NO_QUEST_LOG, day: questDay }),
+    [yeti, journal.data, questLog.data, questDay],
+  );
+  // The day is begun on chain as soon as the player turns up: that counts it toward the streak
+  // and notes where the yeti's counts stand, so that what it does next counts toward questDay's quests.
+  const begunFor = useRef("");
+  useEffect(() => {
+    const log = questLog.data;
+    if (!log || log.day >= questDay) return;
+    const key = `${yeti.id}:${questDay}`;
+    if (begunFor.current === key) return;
+    begunFor.current = key;
+    const streak = log.days > 0 && log.day === questDay - 1 ? log.streak + 1 : 1;
+    quiet(beginDayTx(yeti.id));
+    toast(
+      streak > 1
+        ? `Day ${streak} in a row: +${STREAK_SNOW * Math.min(streak, STREAK_CAP)} SNOW`
+        : `A new day: +${STREAK_SNOW} SNOW for turning up. Come back tomorrow to start a streak.`,
+      "good",
+    );
+  }, [questLog.data, questDay, yeti.id, quiet]);
+  const collectDaily = async (quest: number) => {
+    const result = await run(`quest-${quest}`, claimDailyTx(yeti.id, quest));
+    const paid = result?.events.find((event) => event.type.endsWith("::QuestDone"));
+    if (paid) {
+      toast(
+        paid.json.all_three
+          ? `All three done: +${DAILY_XP + ALL_THREE_XP} XP. New quests tomorrow.`
+          : `${DAILY[quest].name}: +${Number(paid.json.xp)} XP, +${Number(paid.json.snow)} SNOW`,
+        "good",
+      );
+    }
+  };
+  const collectMission = async (mission: number) => {
+    const result = await run(`mission-${mission}`, claimMissionTx(yeti.id, mission));
+    const paid = result?.events.find((event) => event.type.endsWith("::MissionDone"));
+    if (paid) toast(`${MISSIONS[mission].name}: +${Number(paid.json.xp)} XP, +${Number(paid.json.snow)} SNOW`, "good");
+  };
 
   const cap = maxChill(view.den);
   const need = iceNeed(view.den, view.origin);
@@ -1310,6 +1359,15 @@ export function Game({ town, townState, yeti, wallet, lives, run, quiet, jot, bu
             </strong>
           </div>
         </div>
+        {questLog.data && (
+          <Quests
+            doings={doings}
+            busy={busy}
+            onCollectDaily={(quest) => void collectDaily(quest)}
+            onCollectMission={(mission) => void collectMission(mission)}
+            onGo={walkTo}
+          />
+        )}
       </section>
 
       {!phone && !away && (

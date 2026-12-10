@@ -23,6 +23,7 @@ import {
   fetchHomestead,
   fetchJournal,
   fetchKit,
+  fetchQuestLog,
   fetchKombat,
   fetchNeighbours,
   fetchRoom,
@@ -33,6 +34,9 @@ import {
   resolveRecipient,
   yetiIdFor,
 } from "../src/chain/queries";
+import { dailyProgress, dayOf, missionPaid, todays, type Doings } from "../src/game/quests";
+import { NO_JOURNAL, NO_QUEST_LOG } from "../src/chain/types";
+import { beginDayTx, claimDailyTx, claimMissionTx } from "../src/chain/tx";
 import { executeAsWallet, executeSponsored, GameError, type Sponsor } from "../src/chain/session";
 import { parseGear } from "../src/chain/types";
 import { formatSui, parseSui } from "../src/chain/sui";
@@ -139,6 +143,9 @@ function check(condition: boolean, message: string) {
   if (!condition) throw new Error(`CHECK FAILED: ${message}`);
   console.log(`  ok  ${message}`);
 }
+
+/** Enough of a yeti's doings to ask the quest tables a question that only needs the log. */
+const NO_DOINGS = { yeti: null as unknown as Doings["yeti"], journal: NO_JOURNAL, log: NO_QUEST_LOG, day: 0 };
 
 /** Run a move that the chain must reject, and return the abort name it gave. */
 async function refusal(move: () => Promise<unknown>): Promise<string> {
@@ -335,6 +342,43 @@ check((await fetchJournal(yetiId)).greetings === 1, "so is stopping the friend f
 check((await fetchJournal(friendYeti.id)).visits === 0, "and none of it wrote to the friend's yeti");
 const trespass = await refusal(() => executeSponsored(arriveTx(yetiId, 3), stranger, sponsor));
 check(trespass === "ENotYourYeti", `a stranger cannot move someone else's yeti about (${trespass})`);
+
+console.log("quests: the day streak, a daily quest and a mission");
+check((await fetchQuestLog(yetiId)).days === 0, "a yeti that has never begun a day has no quest log");
+const beforeDay = (await fetchYeti(town.id, owner))!;
+const dayBegun = await executeSponsored(beginDayTx(yetiId), playKey, sponsor);
+check(dayBegun.events.some((event) => event.type.endsWith("::DayBegun")), "beginning the day is on chain");
+let questLog = await fetchQuestLog(yetiId);
+const questDay = dayOf(Date.now());
+check(questLog.streak === 1 && questLog.days === 1 && Math.abs(questLog.day - questDay) <= 1, "the streak starts at one day");
+check((await fetchYeti(town.id, owner))!.snow === beforeDay.snow + 5, "turning up paid 5 SNOW");
+await executeSponsored(beginDayTx(yetiId), playKey, sponsor);
+check((await fetchQuestLog(yetiId)).days === 1, "beginning the same day twice counts once");
+await executeSponsored(greetTx(yetiId, friendYeti.id), playKey, sponsor);
+const GREET = 1;
+if (todays(questLog.day).includes(GREET)) {
+  const doings = { yeti: (await fetchYeti(town.id, owner))!, journal: await fetchJournal(yetiId), log: questLog, day: questLog.day };
+  check(dailyProgress(GREET, doings) === 1, "the game sees the greeting count toward today's quest");
+  const paid = await executeSponsored(claimDailyTx(yetiId, GREET), playKey, sponsor);
+  const done = paid.events.find((event) => event.type.endsWith("::QuestDone"));
+  check(Number(done?.json.xp) === 15, "greeting a yeti is one of today's quests, and paid 15 XP");
+  const twice = await refusal(() => executeSponsored(claimDailyTx(yetiId, GREET), playKey, sponsor));
+  check(twice === "EAlreadyDone", `a quest pays once a day (${twice})`);
+} else {
+  const notToday = await refusal(() => executeSponsored(claimDailyTx(yetiId, GREET), playKey, sponsor));
+  check(notToday === "ENotTodays", `greeting is not one of today's quests, so it does not pay (${notToday})`);
+}
+const beforeMission = (await fetchYeti(town.id, owner))!;
+await executeSponsored(claimMissionTx(yetiId, 0), playKey, sponsor);
+check((await fetchYeti(town.id, owner))!.xp === beforeMission.xp + 20, "the first-shift mission paid 20 XP");
+questLog = await fetchQuestLog(yetiId);
+check(missionPaid(0, { ...NO_DOINGS, log: questLog }) && !missionPaid(1, { ...NO_DOINGS, log: questLog }), "and is marked as paid");
+const paidTwice = await refusal(() => executeSponsored(claimMissionTx(yetiId, 0), playKey, sponsor));
+check(paidTwice === "EAlreadyDone", `a mission pays once (${paidTwice})`);
+const notYet = await refusal(() => executeSponsored(claimMissionTx(yetiId, 10), playKey, sponsor));
+check(notYet === "ENotDoneYet", `a mission that is not done does not pay (${notYet})`);
+const cheat = await refusal(() => executeSponsored(claimMissionTx(yetiId, 0), stranger, sponsor));
+check(cheat === "ENotYourYeti", `a stranger cannot collect for someone else's yeti (${cheat})`);
 
 const begun = await executeSponsored(startRaceTx(yetiId, friendYeti.id), playKey, sponsor);
 const raceStarted = begun.events.find((event) => event.type.endsWith("::RaceStarted"));

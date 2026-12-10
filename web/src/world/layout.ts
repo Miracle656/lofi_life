@@ -10,6 +10,8 @@ export type Place = {
   z: number;
   /** Solid footprint, for collisions and for where its doorstep sits. */
   radius: number;
+  /** How much bigger than its model it is built. The footprint already allows for it. */
+  scale: number;
   /** Index into JOBS when this place is somewhere to work. */
   job?: number;
 };
@@ -23,15 +25,31 @@ export const TOWN_CENTER = { x: 0, z: 2 };
 export const ENTER_DISTANCE = 3.2;
 export const SPAWN = { x: 0, z: 8 };
 
+/** A place, built `scale` times the size of its model, whose footprint at full size is `radius`. */
+const place = (
+  id: PlaceId,
+  name: string,
+  blurb: string,
+  x: number,
+  z: number,
+  radius: number,
+  scale: number,
+  job?: number,
+): Place => ({ id, name, blurb, x, z, radius: radius * scale, scale, ...(job === undefined ? {} : { job }) });
+
+/**
+ * The order matters: a place's number on chain is its position here, counting from 1.
+ * The shops stand well back from the square and well apart, each big enough to be a landmark.
+ */
 export const PLACES: Place[] = [
-  { id: "well", name: "The Well", blurb: "Give SNOW to the town", x: 0, z: -3, radius: 2.4 },
-  { id: "post", name: "Flurry Post", blurb: "Neighbours and gifts", x: 8.5, z: -6, radius: 1.9 },
-  { id: "academy", name: "Move Academy", blurb: "Study to level up", x: 0, z: -26, radius: 5.6 },
-  { id: "lodge", name: "Validator Lodge", blurb: "Keep the night watch", x: 14, z: -18, radius: 3.8, job: 3 },
-  { id: "cafe", name: "Lofi Cafe", blurb: "Pour snow cones", x: -22, z: -3, radius: 4.8, job: 1 },
-  { id: "bazaar", name: "DeepBook Bazaar", blurb: "Run a market stall", x: 22, z: -3, radius: 5, job: 2 },
-  { id: "market", name: "Ice Market", blurb: "Ice, snacks, clothes and boards", x: -23, z: 13, radius: 3.9 },
-  { id: "wharf", name: "Walrus Wharf", blurb: "Haul storage crates", x: 23, z: 13, radius: 4.6, job: 0 },
+  place("well", "The Well", "Give SNOW to the town", 0, -3, 2.4, 1.15),
+  place("post", "Flurry Post", "Neighbours and gifts", 11, -8, 1.9, 1.3),
+  place("academy", "Move Academy", "Study to level up", 0, -33, 5.6, 1.3),
+  place("lodge", "Validator Lodge", "Keep the night watch", 20, -22, 3.8, 1.3, 3),
+  place("cafe", "Lofi Cafe", "Pour snow cones", -31, -6, 4.8, 1.45, 1),
+  place("bazaar", "DeepBook Bazaar", "Run a market stall", 31, -6, 5, 1.45, 2),
+  place("market", "Ice Market", "Ice, snacks, clothes and boards", -30, 19, 3.9, 1.5),
+  place("wharf", "Walrus Wharf", "Haul storage crates", 24, 14, 4.6, 1.3, 0),
 ];
 
 export const placeById = (id: PlaceId) => PLACES.find((place) => place.id === id)!;

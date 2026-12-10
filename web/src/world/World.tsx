@@ -802,6 +802,7 @@ function Places({
             key={place.id}
             position={[place.x, 0, place.z]}
             rotation={[0, facing(place), 0]}
+            scale={place.scale}
             onClick={onPick ? click : undefined}
             onPointerOver={onPick ? pointer("pointer") : undefined}
             onPointerOut={onPick ? pointer("auto") : undefined}
